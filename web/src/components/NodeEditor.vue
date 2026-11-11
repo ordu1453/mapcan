@@ -6,7 +6,7 @@ import { addBus, addDevice, addDeviceInFile, addFrame, addSdo, addSignal, canRen
 import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, isRequired, optionsOf, parseInteger, ParseError,
   placeholderOf, UI_HELP, type FieldDef, type FormContext, type FormKind } from "@mapcan/forms";
 import { canonicalPath, deviceLabel, displayName, getAt, HISTORY_PATH, isCanopen, namedTable, nodeKind, OBJECTS, ownerPath, pathKey, samePath,
-  startsWith, txt } from "../model";
+  startsWith, txt, type Data } from "../model";
 import { actions, askUser, includedPath, lang, resolvedFrames, selectedFramePath, selectedResolvedFrame, store, toast,
   viewData } from "../store";
 import type { Diagnostic, Op, Path } from "../types";
@@ -194,7 +194,8 @@ function commit(def: FieldDef, value: unknown, at?: Path) {
   }
   // A dictionary object becomes a variable or an object of entries; its value is a number unless it is a string
   // An edit of the dictionary carries over to the object of the SDO frames of the devices
-  const dict = (ops: Op[]) => (kind.value === "object" || kind.value === "od_entry" ? withSdo(data.value, path.value.slice(0, 2), ops) : ops);
+  const busPath = path.value.slice(0, 2);
+  const dict = (ops: Op[]) => (kind.value === "object" || kind.value === "od_entry" ? (d: Data) => withSdo(d, busPath, ops) : ops);
   if (kind.value === "object" && def.key === "data_type") {
     void actions.apply(dict(objectTypeOps(path.value, node.value ?? {}, String(value ?? ""))));
     return;
@@ -489,8 +490,9 @@ const childFrames = computed(() => {
 const sdoOn = computed(() => kind.value === "device" && sdoEnabled(node.value));
 const isSdo = (type: unknown) => kind.value === "device" && SDO_FUNCTIONS.includes(type as string);
 function toggleSdo() {
-  void actions.apply(withSdo(data.value, path.value.slice(0, 2),
-    [{ op: "set", path: [...path.value, "sdo_enabled"], value: sdoOn.value ? false : null }]));
+  const ops: Op[] = [{ op: "set", path: [...path.value, "sdo_enabled"], value: sdoOn.value ? false : null }];
+  const busPath = path.value.slice(0, 2);
+  void actions.apply((d) => withSdo(d, busPath, ops));
 }
 
 /** Dictionary object of a signal as "0x2100:01" (index and subindex); "—" without an index. */

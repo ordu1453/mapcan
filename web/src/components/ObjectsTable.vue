@@ -137,7 +137,8 @@ function rename(p: Path, e: Event) {
 // ------------------------------------------------------------------ adding and removing
 
 /** An edit of the dictionary, with the object of the SDO frames of the devices brought in line. */
-const edit = (ops: Op[]) => actions.apply(withSdo(viewData.value, busPath.value, ops));
+// The SDO frames are worked out when the edit is sent, from the data after the edits before it
+const edit = (ops: Op[]) => { const bp = busPath.value; return actions.apply((d) => withSdo(d, bp, ops)); };
 
 function setObjectType(r: DictRow, event: Event) {
   if (readonly.value || r.inherited) return;

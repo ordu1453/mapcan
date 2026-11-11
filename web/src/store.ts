@@ -4,7 +4,7 @@ import { computed, reactive } from "vue";
 import { api, ApiError, connectEvents } from "./api";
 import { t } from "./i18n";
 import { buildTree, diagIndex, framePathOf, getAt, HISTORY_PATH, includedFile, isCanopen, localPath, nodeKind, ownerPath,
-  pathKey, samePath, viewOf } from "./model";
+  pathKey, samePath, viewOf, type Data } from "./model";
 import type { Diagnostic, Meta, Op, Path, GitStatus, PdfTemplate, ResolvedFrame, SessionResult, State, UpdateInfo } from "./types";
 
 interface Toast {
@@ -225,6 +225,9 @@ async function switchFile(fn: (force: boolean) => Promise<SessionResult>, okText
   }
 }
 
+/** The edit on its way to the server: the next one waits for it (see actions.apply). */
+let applying: Promise<boolean> = Promise.resolve(true);
+
 export const actions = {
   load: async () => {
     try {
@@ -289,12 +292,20 @@ export const actions = {
     }
   },
   closeFile: () => switchFile((force) => api.close(force)),
-  apply: (ops: Op[]) => {
+  /** Edits one after another: an edit made while the previous one is on its way waits for it. `ops` as a function
+   * is built from the data at the moment the edit is sent, so edits that depend on the map (the SDO frames of the
+   * devices) see what the previous ones did, instead of each adding the same frames. */
+  apply: (ops: Op[] | ((data: Data) => Op[])): Promise<boolean> => {
     if (store.state?.readonly) {
       toast(t("Read-only mode"));
       return Promise.resolve(false);
     }
-    return run(() => api.ops(ops));
+    const next = applying.then(() => {
+      const list = typeof ops === "function" ? ops(viewData.value) : ops;
+      return list.length ? run(() => api.ops(list)) : true;
+    });
+    applying = next.catch(() => false);
+    return next;
   },
   /** A new device of a bus in a file of its own, which the map includes (one undo step; Save writes both). */
   addDeviceFile: (bus: Path, device: Record<string, unknown>, file: string) => {
