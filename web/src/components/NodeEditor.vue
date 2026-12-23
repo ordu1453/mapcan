@@ -757,7 +757,8 @@ function sectionSummary(sec: { custom: string | null; fields: FieldDef[] }): str
   }
   for (const f of sec.fields) {
     const v = shownValue(f);
-    if (Array.isArray(v)) { if (v.length) parts.push(v.join(", ")); }
+    if (typeof v === "number" && f.type === "hex") parts.push(hex(v, ({ id: 3, pgn: 4, index: 4 } as Record<string, number>)[f.key] ?? 2));
+    else if (Array.isArray(v)) { if (v.length) parts.push(v.join(", ")); }
     else if (v != null && v !== "" && v !== false && typeof v !== "object") parts.push(String(v));
   }
   return parts.slice(0, 4).join(", ");

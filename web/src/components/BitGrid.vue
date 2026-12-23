@@ -580,7 +580,7 @@ const info = computed(() => {
       <div v-for="strip in strips" :key="strip.first" class="rb" :style="{
              gridTemplateColumns: `repeat(${strip.cols}, minmax(0, 1fr))`,
              gridTemplateRows: `18px repeat(${strip.lanes}, ${strip.lanes > 1 ? 26 : 50}px) 24px` }">
-        <div v-for="b in strip.cols" :key="'n' + b" class="rb-n" :class="{ b0: (b - 1) % 8 === 0 }"
+        <div v-for="b in strip.cols" :key="'n' + b" class="rb-n" :class="{ b0: (b - 1) % 8 === 0, b7: b % 8 === 0 }"
              :style="{ gridColumn: b, gridRow: 1 }">{{ (b - 1) % 8 === 0 || (b - 1) % 8 === 7 ? strip.first + b - 1 : "" }}</div>
         <div v-for="y in strip.cols / 8" :key="'y' + y" class="rb-byte" :class="{ odd: y % 2 === 1 }"
              :style="{ gridColumn: `${(y - 1) * 8 + 1} / span 8`, gridRow: `2 / span ${strip.lanes}` }" />

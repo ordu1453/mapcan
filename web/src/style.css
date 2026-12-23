@@ -317,7 +317,7 @@ button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width:
 .ne-head .tag { font-weight: 400; }
 .ne-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .crumbs { color: var(--muted); font-size: 12px; min-height: 22px; }
-.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; margin-left: -4px; }
 .crumbs .sep { width: 12px; height: 12px; margin: 0 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--line-strong); }
 .crumbs button { gap: 0; padding: 1px 4px; border: 0; border-radius: 4px; background: none; }
 .crumbs button:hover { color: var(--accent); }
@@ -327,7 +327,7 @@ button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; st
 .id-badge { font-size: 13px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
-.card > h3 { font-size: 13px; margin-bottom: 10px; display: flex; gap: 8px; align-items: baseline; }
+.card > h3 { font-size: 13px; margin-bottom: 10px; display: flex; gap: 8px; align-items: center; }
 .card > h3 .card-actions { margin-left: auto; display: flex; gap: 6px; align-self: center; font-weight: normal; }
 .card > h3.sub { margin-top: 14px; }
 
@@ -558,9 +558,10 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .od-table .od-lock { cursor: default; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-strong); }
 
-.subtable header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.subtable header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 0; margin-bottom: 8px; }
 .subtable .header-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .structure-import { position: relative; display: inline-flex; }
+.structure-import .i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .structure-import-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 180px; display: flex;
   flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
   box-shadow: var(--shadow); }
@@ -569,11 +570,13 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .subtable td input { width: 100%; border-color: transparent; background: transparent; }
 .subtable td input:hover { border-color: var(--line); }
 .subtable td input:focus { background: var(--panel); }
+.subtable td { vertical-align: middle; }
+.subtable .act button + button { margin-left: 4px; }
 .subtable .num { width: 90px; }
 .subtable .act { width: 64px; text-align: right; white-space: nowrap; }
 .subtable .pick { width: 1%; }
 .subtable .pick input, .subtable td.pick input { width: auto; }
-.subtable .flag-shift { margin-left: auto; margin-right: 8px; display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.subtable .flag-shift { white-space: nowrap; margin-left: auto; margin-right: 8px; display: flex; gap: 6px; align-items: center; font-size: 12px; }
 .subtable tr.error td:first-child { box-shadow: inset 3px 0 var(--error); }
 .subtable tr.warning td:first-child { box-shadow: inset 3px 0 var(--warning); }
 
@@ -649,7 +652,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .bg-cell.field-bit.flag-selected.pill-r::before { border-right-width: 2px; }
 .bg-field-label {
   position: relative; z-index: 1; pointer-events: none; display: flex; align-items: flex-start; padding: 3px 12px 0;
-  font-size: 10.5px; line-height: 12px; color: rgba(29, 35, 41, 0.65); overflow: hidden;
+  font-size: 10.5px; line-height: 12px; color: color-mix(in srgb, var(--fg) 70%, transparent); overflow: hidden;
 }
 .bg-field-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bg-label.on-pill { padding-top: 13px; padding-bottom: 5px; }
@@ -719,7 +722,9 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .ribbon { display: flex; flex-direction: column; gap: 14px; user-select: none; }
 .rb { display: grid; position: relative; }
 .rb-n { font-size: 10.5px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
-.rb-n.b0 { color: var(--fg); font-weight: 600; }
+/* At the edges of their byte: in a narrow window a bit is narrower than its number */
+.rb-n.b0 { justify-self: start; padding-left: 3px; color: var(--fg); font-weight: 600; }
+.rb-n.b7 { justify-self: end; padding-right: 3px; }
 .rb-byte { background: var(--grid-empty); margin: 0 1px; border-radius: 6px; }
 .rb-byte.odd { background: color-mix(in srgb, var(--grid-empty) 70%, var(--panel)); }
 .rb-sig {
@@ -995,6 +1000,8 @@ a.primary-link { background: var(--accent); border-color: var(--accent); color: 
 h2 .renamable { cursor: text; border-radius: 4px; }
 h2 .renamable:hover { background: var(--hover); }
 h2 .renamable.secondary { color: var(--muted); }
+/* An identifier that is the heading itself (no title), not a note beside it */
+h2 .renamable.mono:not(.secondary) { font-size: 16px; }
 
 /* Unit suggestions: a grid as wide as the field, as tall as the content, but not more than a third of the screen */
 .suggest { position: relative; display: flex; }

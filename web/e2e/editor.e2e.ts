@@ -247,6 +247,12 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(labels.filter({ hasText: "sensor_state" })).toBeVisible();
     await expect(labels.filter({ hasText: /pressure|mode|speed/ })).toHaveCount(0);
 
+    // From the keyboard a flag opens from its row, and Esc returns there
+    const open = page.locator("tr").filter({ has: page.locator('input[value="dry_run"]') }).getByRole("button", { name: "Open" });
+    await open.press("Enter");
+    await expect(page.getByRole("heading", { name: "dry_run Flag" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
     // A flag goes back to its object, the object to its frame
     await page.locator('.bg-cell[title="bit 8"]').click();
     await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();

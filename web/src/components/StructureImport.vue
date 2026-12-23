@@ -3,6 +3,7 @@
 // choice binds the node to the structure (values: structure:<name>), its values then come from there.
 import { onBeforeUnmount, ref } from "vue";
 import { t } from "../i18n";
+import Icon from "./Icon.vue";
 
 defineProps<{ options: { name: string; title: string }[] }>();
 const emit = defineEmits<{ pick: [name: string] }>();
@@ -25,7 +26,7 @@ onBeforeUnmount(() => document.removeEventListener("mousedown", close));
   <span ref="root" class="structure-import">
     <button class="small" :disabled="!options.length" :aria-expanded="open"
             :title="options.length ? '' : t('No structures: add one on the bus or the device')" @click="setOpen(!open)">
-      {{ t("Import from structure") }} ▾</button>
+      {{ t("Import from structure") }}<Icon name="chev" /></button>
     <span v-if="open" class="structure-import-menu" role="menu">
       <button v-for="o in options" :key="o.name" role="menuitem" @click="pick(o.name)">
         {{ o.title }}<span v-if="o.title !== o.name" class="muted mono"> {{ o.name }}</span></button>
