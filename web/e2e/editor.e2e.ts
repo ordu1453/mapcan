@@ -403,6 +403,62 @@ test.describe("a CANopen map with frames of other devices", () => {
     // A group counts the frames the search shows
     await expect(tree(page).locator(".tree-group .gcount")).toHaveText(["1", "1"]);
   });
+
+  /** Tab until the control with this name has the focus. */
+  async function tabTo(page: Page, name: string): Promise<void> {
+    const target = page.getByRole("button", { name, exact: true }).and(page.locator(":focus"));
+    for (let i = 0; i < 40 && !(await target.count()); i++) await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+  }
+
+  test("without a mouse: from the search to a frame, its object and back, through a receiver's link too", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    const heading = page.locator(".node-editor h2");
+    for (const [frame, selected] of [["drive_status", ":not(.link)"], ["Traction drive, drive_status", ".link"]]) {
+      await page.getByRole("searchbox").fill("0x185");
+      await tabTo(page, frame);
+      await page.keyboard.press("Enter");
+      await expect(heading).toContainText("drive_status");
+      await expect(heading).toBeFocused();
+      await tabTo(page, "Statusword");
+      await page.keyboard.press("Space");
+      await expect(heading).toContainText("Statusword");
+      await expect(heading).toBeFocused();
+      // Back at the object in the list, and at the same row of the tree
+      await page.keyboard.press("Escape");
+      await expect(heading).toContainText("drive_status");
+      await expect(page.locator(".node-editor").getByRole("button", { name: "Statusword" })).toBeFocused();
+      await expect(tree(page).locator(".tree-row.selected")).toHaveCount(1);
+      await expect(tree(page).locator(`.tree-row.selected${selected}`)).toHaveCount(1);
+      // The path over the heading goes on to the device
+      await page.keyboard.press("Shift+Tab");
+    }
+    await page.locator(".crumbs").getByRole("button", { name: "Traction drive" }).press("Enter");
+    await expect(heading).toContainText("Traction drive");
+    await expect(heading).toBeFocused();
+  });
+
+  test("Delete removes the selected node, not while the focus is on another one", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("0x185");
+    await tabTo(page, "drive_status");
+    await page.keyboard.press("Enter");
+    await tabTo(page, "Statusword");
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".toast")).toContainText("press Enter to open this one first");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".node-editor h2")).toContainText("Statusword");
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".node-editor h2")).toContainText("drive_status");
+    await expect(page.locator(".node-editor").getByRole("button", { name: "Statusword" })).toHaveCount(0);
+    // With the mouse the focus left on a name in the tree does not matter
+    await tree(page).getByRole("button", { name: "drive_status", exact: true }).click();
+    await page.locator('.bg-cell[title="bit 16"]').click();
+    await expect(page.locator(".node-editor h2")).toContainText("Velocity actual value");
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".node-editor").getByRole("button", { name: "Velocity actual value" })).toHaveCount(0);
+  });
 });
 
 test.describe("a map with floats of implied length", () => {
@@ -563,6 +619,18 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
     await expect(type.locator('option[value="array"], option[value="record"]')).toHaveCount(0);
   });
   const area = (page: Page, title: string) => page.locator("tbody").filter({ has: page.locator("tr.od-area", { hasText: title }) });
+
+  test("an object of the dictionary opens from the keyboard, and Esc returns to its name", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Drive");
+    await page.locator(".structure-tabs").first().getByRole("tab", { name: "Objects", exact: true }).click();
+    const name = page.locator(".od-table button.od-name").first();
+    const label = (await name.textContent())!;
+    await name.press("Enter");
+    await expect(page.locator(".node-editor h2")).toContainText(label);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".od-table button.od-name").first()).toBeFocused();
+  });
 
   test("the bus lists its objects under the headings of the index areas, the standard ones with a tick", async ({ page, editor }) => {
     await openEditor(page, editor);

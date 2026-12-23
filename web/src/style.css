@@ -76,6 +76,10 @@ button.icon { padding: 2px 7px; min-width: 26px; justify-content: center; }
 button.icon.danger:hover { color: var(--error); border-color: var(--error); }
 button.icon.attention { color: var(--warning); border-color: var(--warning); }
 button.link { border: none; background: none; color: var(--accent); padding: 0 4px; }
+/* The name of a node that opens it (in the tree, a list, a line of text): a button that looks like the text around it.
+   The row under it opens the node with the mouse as well */
+button.node-link, button.node-link:hover:not(:disabled) { display: inline; padding: 0; border: 0; border-radius: 3px; background: none; white-space: inherit; text-align: left; }
+button.node-link:focus-visible, .crumbs button:focus-visible, button.twisty:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 input, select, textarea {
   border: 1px solid var(--line-strong); border-radius: 4px; background: var(--panel); padding: 4px 6px; min-width: 0;
 }
@@ -230,7 +234,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 .tree-row.two { min-height: 42px; }
 .tree-row:hover { background: var(--hover); }
 .tree-row.selected { background: var(--accent-soft); border-left-color: var(--accent); }
-.tree-row.match .tlabel { background: var(--warning-soft); border-radius: 3px; }
+.tree-row.match .tlabel, .tree-row.match .tlabel:hover:not(:disabled) { background: var(--warning-soft); border-radius: 3px; }
 /* A signal the search has found, under its frame: a button that opens it */
 button.tree-row.hit { width: 100%; border: 0; border-left: 2px solid transparent; border-radius: 0; background: none; text-align: left; }
 button.tree-row.hit:hover:not(:disabled) { background: var(--hover); }
@@ -238,7 +242,7 @@ button.tree-row.hit.selected, button.tree-row.hit.selected:hover:not(:disabled) 
 button.tree-row.hit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tree-row.hit .tsub { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tline2 .tlink { font-style: italic; }
-.twisty { display: inline-flex; width: 12px; flex: none; color: var(--muted); }
+button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width: 12px; flex: none; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--muted); }
 .twisty.hidden { visibility: hidden; }
 .chev { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (prefers-reduced-motion: no-preference) { .chev { transition: transform 0.12s ease; } }
@@ -252,7 +256,7 @@ button.tree-row.hit:focus-visible { outline: 2px solid var(--accent); outline-of
 .tbody { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .tline { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .tree-row.two .tlabel { font-weight: 500; }
-.tlabel { overflow: hidden; text-overflow: ellipsis; }
+.tlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tline2 { display: flex; gap: 10px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .tline2 .mono { font-size: 11.5px; }
 .tsub { color: var(--muted); margin-left: auto; padding-left: 8px; }
@@ -308,15 +312,15 @@ button.tree-row.hit:focus-visible { outline: 2px solid var(--accent); outline-of
 .node-editor.stack .ne-split { grid-template-columns: minmax(0, 1fr); }
 .node-editor.stack .ne-side { position: static; max-height: none; }
 .ne-back { flex: none; }
+.ne-head h2:focus { outline: none; }
+.ne-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
 .ne-head .tag { font-weight: 400; }
 .ne-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .crumbs { color: var(--muted); font-size: 12px; min-height: 22px; }
-.crumbs a { cursor: pointer; }
-.crumbs a:hover { color: var(--accent); text-decoration: underline; }
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .crumbs .sep { width: 12px; height: 12px; margin: 0 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--line-strong); }
-.crumbs a { padding: 1px 4px; border-radius: 4px; text-decoration: none; }
-.crumbs a:hover { background: var(--hover); text-decoration: none; }
+.crumbs button { gap: 0; padding: 1px 4px; border: 0; border-radius: 4px; background: none; }
+.crumbs button:hover { color: var(--accent); }
 .vsep { display: inline-block; flex: none; width: 1px; height: 1em; min-height: 12px; margin: 0 0.4em; vertical-align: -0.12em; background: var(--line-strong); }
 .inl { width: 12px; height: 12px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -329,8 +333,8 @@ button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; st
 
 .banner { padding: 6px 10px; border-radius: 6px; border: 1px solid; }
 .frame-route { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
-.frame-route a { cursor: pointer; color: var(--accent); }
-.frame-route a:hover { text-decoration: underline; }
+.frame-route .node-link { color: var(--accent); }
+.frame-route .node-link:hover { text-decoration: underline; }
 
 /* ------------------------------------------------------------------ the frame workspace */
 /* A frame, a signal or a flag: the bit map on the left (with the list of signals on the page of the frame), the form of
@@ -358,13 +362,15 @@ table.list td.mono { white-space: nowrap; }
 .cap { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 12px; overflow: hidden; }
 .cap-seg { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; cursor: pointer; color: inherit; }
 .cap-seg + .cap-seg { border-left: 1px solid var(--line); }
-button.cap-seg { border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; }
+button.cap-seg { border: 0; border-radius: 0; background: none; }
+button.cap-seg:disabled { opacity: 1; }
+button.cap-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 .cap-seg:hover:not(.plain) { background: var(--hover); }
 .cap-seg.plain { cursor: default; }
 .cap-seg .u { color: var(--muted); }
 .cap-seg.tx { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: var(--ok); font-weight: 600; }
 .cap-seg.rx, button.cap-seg.rx { background: color-mix(in srgb, var(--warning) 14%, var(--panel)); color: var(--warning); font-weight: 600; }
-.cap-seg.tx:hover:not(.plain), button.cap-seg.rx:hover:not(:disabled) { background: color-mix(in srgb, currentColor 20%, var(--panel)); }
+.cap-seg.tx:hover:not(.plain):not(:disabled), button.cap-seg.rx:hover:not(:disabled) { background: color-mix(in srgb, currentColor 20%, var(--panel)); }
 .cap .chev { width: 12px; height: 12px; }
 .cap-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 240px; max-height: 320px; overflow-y: auto;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; }
@@ -372,7 +378,10 @@ button.cap-seg { border: 0; border-left: 1px solid var(--line); border-radius: 0
 .cap-menu h6.cap-add { margin-top: 4px; border-top: 1px solid var(--line); }
 .cap-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: 4px; }
 .cap-item:hover { background: var(--hover); }
-.cap-item a { flex: 1; cursor: pointer; }
+.cap-item .cap-open { flex: 1; min-height: 32px; padding: 0; border: 0; background: none; }
+.cap-item .cap-open:disabled { opacity: 1; }
+button.cap-item { width: 100%; border: 0; background: none; }
+.cap-item button:focus-visible, button.cap-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .cap-item .icon { border: 0; background: none; padding: 2px 4px; }
 .cap-item.add { cursor: pointer; color: var(--accent); }
 .cap-empty { margin: 4px 10px; }
@@ -526,8 +535,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .od-table tr.od-area:hover td { background: var(--hover); }
 .od-table tr.od-group td { font-weight: 600; }
 .od-table tr.od-entry td:nth-child(4) { padding-left: 22px; }
-.od-table .od-name { cursor: pointer; }
-.od-table .od-name:hover { color: var(--accent); text-decoration: underline; }
+.od-table button.od-name:hover { color: var(--accent); text-decoration: underline; }
 .od-table input.od-rename { width: 100%; padding: 0 4px; border: none; outline: none; background: var(--hover); }
 .od-table tr.error .od-name { color: var(--error); }
 .od-table tr.warning .od-name { color: var(--warning); }

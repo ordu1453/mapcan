@@ -164,9 +164,10 @@ The profile records who made which changes:
 | Ctrl+Shift+S | Save as |
 | Ctrl+O | Open |
 | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) | Undo / redo (outside input fields) |
-| Delete | Delete the selected tree node (no confirmation; undo with Ctrl+Z; outside input fields) |
+| Tab, then Enter or Space | Open a node of the tree, a signal found by the search, a row of a list, a dictionary object, a step of the path over the heading. The focus goes to the heading of the opened page; on the way back, to the name the page was opened with |
+| Delete | Delete the selected tree node (no confirmation; undo with Ctrl+Z; outside input fields). With the focus on the name of another node nothing is deleted: open it first |
 | Ctrl+Enter | Apply the edit on the YAML tab |
-| Esc | Close a dialog, cancel a drag; on a signal's page, back to its frame (from a flag, back to its signal) |
+| Esc | Close a dialog, cancel a drag; on a signal's page, back to its frame (from a flag, back to its signal; if the frame was opened through a receiver's link, back to that link) |
 
 ## How formatting is preserved
 

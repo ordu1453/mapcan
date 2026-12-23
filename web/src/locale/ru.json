@@ -516,5 +516,6 @@
   "Import DBC…": "Импорт DBC…",
   "Objects: {n}": "Объекты: {n}",
   "receiver link": "ссылка у получателя",
-  "sender link": "ссылка у отправителя"
+  "sender link": "ссылка у отправителя",
+  "Delete removes the open node: press Enter to open this one first.": "Delete удаляет открытый узел: сначала откройте этот клавишей Enter."
 }

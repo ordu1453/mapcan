@@ -92,7 +92,7 @@ function go(d: Diagnostic) {
         <svg class="i lvl" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICONS[d.level]" /></svg>
         <span class="mono loc">{{ d.line ? t("line {line}", { line: d.line }) : "" }}</span>
         <span class="mono code">{{ d.code }}</span>
-        <span class="msg">{{ d.message }}</span>
+        <button type="button" class="node-link msg">{{ d.message }}</button>
         <span class="mono path muted" :title="d.path">{{ d.path }}</span>
       </li>
       <li v-if="!items.length" class="muted empty">{{ t("No messages at the selected levels.") }}</li>

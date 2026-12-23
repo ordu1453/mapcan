@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import SepText from "./SepText.vue";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { canRename } from "../edit";
 import { getAt, isLink, pathKey, samePath, startsWith, txt, worst, type TreeNode, type TreeSearch } from "../model";
-import { actions, diagsByNode, lang, store, viewData } from "../store";
+import { openNode } from "../nav";
+import { diagsByNode, lang, store, viewData } from "../store";
 import InlineRename from "./InlineRename.vue";
 import TreeIcon from "./TreeIcon.vue";
 import { N_, t } from "../i18n";
 import { LEVEL_ICONS } from "../levelIcons";
-import type { Level } from "../types";
+import type { Level, Path } from "../types";
 
 const props = defineProps<{
   node: TreeNode;
@@ -157,11 +158,18 @@ const browsed = computed(() => props.node.kind === "frame" || props.node.kind ==
 function click(e: MouseEvent) {
   if (e.detail > 1) return;                  // the second click of a double click (renaming)
   const again = selected.value;
-  actions.select(props.node.path, props.node.receiver ?? null, props.node.sender ?? null);
+  void openNode(props.node.path, e, props.node.receiver ?? null, props.node.sender ?? null);
   if (!props.node.children.length) return;
   if (browsed.value) {
     if (again) emit("toggle", props.node.key);
   } else if (!props.expanded.has(props.node.key)) emit("toggle", props.node.key);
+}
+
+/** A signal found by the search opens at the top of its page. */
+async function openSignal(p: Path, e: Event) {
+  await openNode(p, e);
+  await nextTick();
+  document.querySelector(".content")?.scrollTo({ top: 0 });
 }
 </script>
 
@@ -171,19 +179,21 @@ function click(e: MouseEvent) {
     <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
          :data-key="link ? node.key : pathKey(node.path)" @click="click" :title="linkTitle">
-      <span class="twisty" :class="{ hidden: !node.children.length || !!found }" role="button" :aria-expanded="open"
-            :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
+      <button type="button" class="twisty" :class="{ hidden: !node.children.length || !!found }" :aria-expanded="open"
+              :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
         <svg class="chev" :class="{ open }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-      </span>
+      </button>
       <TreeIcon :kind="node.kind" :dir="node.dir"
                 :hint="node.kind === 'frame' ? (node.dir ? t(DIR_TITLE[node.dir]) : t('broadcast')) : undefined" />
       <InlineRename v-if="renaming" :path="node.path" :field="renaming" :value="partValue(renaming)"
                     @done="renaming = null" />
       <span v-else class="tbody">
         <span class="tline">
-          <span v-if="node.kind === 'device' && nodeData?.short" class="tlabel"
-                @dblclick.stop="startRename('title')">{{ title || nodeData.name }}</span>
-          <span v-else class="tlabel" @dblclick.stop="startRename(titled ? 'title' : 'name')"><SepText :text="node.label" /></span>
+          <!-- The click bubbles to the row, which opens the node -->
+          <button type="button" class="node-link tlabel" :data-open="node.key" :aria-current="selected || undefined"
+                  :aria-label="node.label.includes(' · ') ? node.label.replaceAll(' · ', ', ') : undefined"
+                  @dblclick.stop="startRename(titled ? 'title' : 'name')"><template
+            v-if="node.kind === 'device' && nodeData?.short">{{ title || nodeData.name }}</template><SepText v-else :text="node.label" /></button>
           <svg v-if="link" class="link-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8a2 2 0 0 1 2-2h7M9.5 3.5L12 6l-2.5 2.5" /></svg>
         </span>
         <span v-if="two" class="tline2">
@@ -201,7 +211,7 @@ function click(e: MouseEvent) {
     <ul v-if="hits.length">
       <li v-for="s in hits" :key="s.key">
         <button type="button" class="tree-row hit" :class="{ match: found!.matched.has(s.key), selected: samePath(store.selected, s.path) }"
-                :style="{ paddingLeft: (depth + 1) * 14 + 24 + 'px' }" :title="s.hint || undefined" @click="actions.select(s.path)">
+                :style="{ paddingLeft: (depth + 1) * 14 + 24 + 'px' }" :title="s.hint || undefined" :data-open="s.key" :aria-current="samePath(store.selected, s.path) || undefined" @click="openSignal(s.path, $event)">
           <TreeIcon kind="signal" /><span class="tlabel"><SepText :text="s.label" /></span>
           <span v-if="s.ident" class="tsub mono">{{ s.ident }}</span>
         </button>
