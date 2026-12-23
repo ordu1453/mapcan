@@ -14,6 +14,7 @@ const PATHS: Record<string, string> = {
   folder: "M2 12.5V4a1 1 0 0 1 1-1h3l1.5 1.8H13a1 1 0 0 1 1 1v6.7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z",
   close: "M4 4l8 8M12 4l-8 8",
   chevr: "M6 4l4 4-4 4",
+  back: "M13 8H3M7 4L3 8l4 4",
   arrow: "M3 8h10M9 4l4 4-4 4",
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
   up: "M8 13V3M4.5 6.5L8 3l3.5 3.5",

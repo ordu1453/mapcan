@@ -70,13 +70,20 @@ const muxOptions = computed(() => {
   return [...vals.entries()].sort((a, b) => a[0] - b[0]);
 });
 
-function visible(s: ResolvedSignal): boolean {
-  return props.muxValue === null || s.mux === null || s.mux.includes(props.muxValue);
-}
-
 const selectedSignal = computed(() =>
   props.frame.signals.find((s) => (s.synthetic ? s.name === props.synthetic : startsWith(props.selected, s.path))) ?? null,
 );
+/** A signal is being edited (#165): the others only show which bits are taken, without names, and those that are never
+ * in the frame together with it are not shown at all. A signal mapcan lays out itself is only looked at. */
+const focused = computed(() => (selectedSignal.value && !selectedSignal.value.synthetic ? selectedSignal.value : null));
+
+function visible(s: ResolvedSignal): boolean {
+  if (focused.value) return coexist(s.mux, focused.value.mux);
+  return props.muxValue === null || s.mux === null || s.mux.includes(props.muxValue);
+}
+/** A cell without the signal being edited: background for it (an overlap keeps its names, they are needed to fix it). */
+const isBackground = (c: Cell) => !!focused.value && !c.conflict && !c.owners.includes(focused.value);
+
 const selectedFlagIndex = computed(() => {
   const s = selectedSignal.value;
   return s && props.selected.length === s.path.length + 2 ? Number(props.selected[s.path.length + 1]) : null;
@@ -161,7 +168,7 @@ const cells = computed<Cell[]>(() => {
     );
     let flag: string | null = null;
     let flagIndex: number | null = null;
-    const inField = owners.length === 1 && owners[0].flags.length > 0;
+    const inField = owners.length === 1 && owners[0].flags.length > 0 && (!focused.value || owners[0] === focused.value);
     if (inField) {
       flagIndex = owners[0].flags.findIndex((f) => f.occupied.includes(bit));
       if (flagIndex < 0) flagIndex = null;
@@ -213,7 +220,7 @@ const segments = computed<Segment[]>(() => {
         out.push({
           row, col, span,
           // Bits of the field outside the flags have no label: the field's name is written above the bars anyway
-          label: c.flag ?? (c.inField ? "" : c.owners.map((s) => s.name).join(" | ")),
+          label: c.flag ?? (c.inField || isBackground(c) ? "" : c.owners.map((s) => s.name).join(" | ")),
           title: c.inField ? `${c.owners[0].name} · ${c.flag ?? "—"}` : c.owners.map((s) => s.name).join(" | "),
           color: colorOf(c.owners[0]),
           conflict: c.conflict,
@@ -301,7 +308,7 @@ function cellStyle(c: Cell) {
   // is a layer of its own, and at a fractional screen scale thin seams show between the neighbouring layers
   const sel = selectedSignal.value;
   if (selectedBits.value.size > 0 && !(sel && c.owners.some((s) => samePath(s.path, sel.path)))) {
-    sig = `color-mix(in srgb, ${sig} 55%, var(--panel))`;
+    sig = `color-mix(in srgb, ${sig} ${focused.value ? 30 : 55}%, var(--panel))`;
   }
   return c.inField ? { "--sig": sig } : { "--sig": sig, backgroundColor: sig };
 }
@@ -531,8 +538,8 @@ const info = computed(() => {
              :title="`${r.sig.name}: ${t('bits {range}', { range: rangeLabel(r.sig.start_bit, r.sig.start_bit + r.sig.bit_length - 1) })}`"
              :style="{ gridRow: r.lane + 2, gridColumn: `${r.start + 1} / span ${r.len}`, background: colorOf(r.sig) }"
              @click="pickSignal(r.sig)" @mouseenter="hoverSig = r.sig">
-          <span v-if="r.len >= 6">{{ r.sig.name }}</span>
-          <small v-if="r.len >= 10 && strip.lanes === 1">{{ rangeLabel(r.start + strip.first, r.start + strip.first + r.len - 1) }}</small>
+          <span v-if="r.len >= 6 && (!focused || focused === r.sig)">{{ r.sig.name }}</span>
+          <small v-if="r.len >= 10 && strip.lanes === 1 && (!focused || focused === r.sig)">{{ rangeLabel(r.start + strip.first, r.start + strip.first + r.len - 1) }}</small>
         </div>
         <div v-for="y in strip.cols / 8" :key="'l' + y" class="rb-bl"
              :style="{ gridColumn: `${(y - 1) * 8 + 1} / span 8`, gridRow: strip.lanes + 2 }">{{ strip.first / 8 + y - 1 }}</div>
@@ -581,7 +588,7 @@ const info = computed(() => {
     </div>
     <div v-else class="bitgrid-info hint">{{ status }}</div>
     <!-- Under the grid: the grid starts right under the heading's Bits tab -->
-    <div v-if="muxOptions.length" class="mux-bar">
+    <div v-if="muxOptions.length && !focused" class="mux-bar">
       <span class="mux-label">{{ t("Selector") }} <b class="mono">{{ selector?.name }}</b></span>
       <span class="mux-seg" role="group" :aria-label="t('Selector')">
         <button type="button" :class="{ on: muxValue === null }" :aria-pressed="muxValue === null" @click="emit('update:muxValue', null)">{{ t("All") }}</button>

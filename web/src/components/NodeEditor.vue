@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { hex, rangeLabel } from "../bits";
 import Icon from "./Icon.vue";
 import SepText from "./SepText.vue";
@@ -89,7 +89,8 @@ onBeforeUnmount(() => window.removeEventListener("click", closeFileMenu));
 // bus.frame.signal.flag: how dashboards, plots and logs refer to the node (docs/format.md)
 const refPath = computed(() => canonicalPath(data.value, path.value));
 
-async function copyRefPath(text: string | null = refPath.value) {
+async function copyRefPath() {
+  const text = refPath.value;
   try {
     await navigator.clipboard.writeText(text!);
     toast(t("Copied {path}", { path: text }), "info");
@@ -228,7 +229,7 @@ function commit(def: FieldDef, value: unknown, at?: Path) {
 
 // The heading has the title for people (with the abbreviation for a device) and the identifier; each part is edited with a double click
 const renaming = ref<"name" | "short" | "title" | null>(null);
-const nodeTitle = computed(() => (["bus", "device", "frame", "signal"].includes(head.value.kind) ? txt(head.value.node?.title, lang.value) : ""));
+const nodeTitle = computed(() => (["bus", "device", "frame", "signal"].includes(kind.value) ? txt(node.value?.title, lang.value) : ""));
 watch(() => pathKey(path.value), () => { renaming.value = null; });
 
 // Keys whose messages are shown at the form's fields and in the tables (values, flags, position, transmission)
@@ -252,7 +253,7 @@ const ownDiags = computed(() => {
 const crumbs = computed(() => {
   const out: Array<{ label: string; path: Path }> = [];
   // The path stops above the node in the heading; the object dictionary is a tab of its owner, so it shares its heading
-  const p = kind.value === "objects" ? path.value.slice(0, -1) : head.value.path;
+  const p = kind.value === "objects" ? path.value.slice(0, -1) : path.value;
   for (let n = 2; n < p.length; n++) {
     const sub = p.slice(0, n);
     const k = nodeKind(sub);
@@ -516,7 +517,7 @@ function odLabel(s: any): string {
 }
 
 const frameSignals = computed(() => {
-  if (!["frame", "signal", "flag"].includes(kind.value) || !rframe.value) return [];
+  if (kind.value !== "frame" || !rframe.value) return [];
   return rframe.value.signals.map((s) => ({
     s, label: s.synthetic ? s.name : displayName(getAt(data.value, s.path), lang.value),
     desc: txt(getAt(data.value, s.path)?.description, lang.value),
@@ -543,17 +544,66 @@ const route = computed(() => {
 
 // ------------------------------------------------------------------ the frame workspace
 
-// A frame, a signal or a flag: the bit map and the signals stay on the left, the form of the selected node is an
-// inspector on the right with a Frame / Signal switch on top, so selecting a signal does not move the page. An SDO frame
-// has no form and keeps its own layout.
+// A frame, a signal or a flag: the bit map is on the left and the form of the selected node is an inspector on the
+// right. A signal or a flag has a page of its own (#165): what belongs to the frame (the bus, the sender and the
+// receivers, the list of signals) stays on the frame's page. The bit map keeps its place between the two, so that a
+// signal selected with a click is dragged by the next one. An SDO frame has no form and keeps its own layout.
 const workspace = computed(() => ["frame", "signal", "flag"].includes(kind.value) && !!rframe.value && rframe.value.length > 0
   && !!framePath.value && !isSdoFrame.value);
-/** What the heading shows: in the workspace always the frame, also while one of its signals is selected. */
-const head = computed(() => {
-  const p = workspace.value && kind.value !== "frame" ? framePath.value! : path.value;
-  return { path: p, kind: nodeKind(p), node: getAt(data.value, p) };
+/** A signal or a flag, shown on a page of its own: what it is called and the way back (a flag goes back to its signal). */
+const objectPage = computed(() => {
+  if (kind.value !== "signal" && kind.value !== "flag") return null;
+  const flag = kind.value === "flag";
+  const i = rsignal.value ? rframe.value!.signals.indexOf(rsignal.value) : -1;
+  const palette = store.state?.palette ?? [];
+  return {
+    label: flag ? t("Flag") : canopen.value ? t("Object") : t("Signal"),
+    color: i >= 0 && palette.length ? palette[i % palette.length] : null,
+    back: !flag ? t("Back to frame") : canopen.value ? t("Back to object") : t("Back to signal"),
+    parent: path.value.slice(0, -2),
+  };
 });
-const headRef = computed(() => canonicalPath(data.value, head.value.path));
+const scroller = () => root.value?.closest<HTMLElement>(".content") ?? null;
+// A node selected in the bit map leaves it where it is on the screen: the next press drags what this click has selected.
+// The header and the page of a signal may be shorter than those of the frame; the difference is held as empty space.
+const held = ref({ top: 0, height: 0 });
+const release = () => { held.value = { top: 0, height: 0 }; };
+const gridTop = () => root.value?.querySelector(".bitgrid-wrap")?.getBoundingClientRect().top ?? 0;
+async function keepLayout(change: () => unknown) {
+  const y = gridTop();
+  await change();
+  await nextTick();
+  const el = scroller();
+  if (!el || !objectPage.value) return;
+  const down = gridTop() - y;
+  if (down > 0) {
+    held.value = { ...held.value, height: el.scrollTop + down + el.clientHeight };
+    await nextTick();
+  }
+  el.scrollTop += down;
+  const up = y - gridTop();
+  if (up > 0) held.value = { ...held.value, top: held.value.top + up };
+}
+watch(() => !!objectPage.value, (on) => { if (!on) release(); });
+onMounted(() => window.addEventListener("resize", release));
+onBeforeUnmount(() => window.removeEventListener("resize", release));
+// A signal picked in the list below the bit map opens at the top of its page; back in the frame, the list is where it was
+const listScroll = { frame: "", top: 0 };
+async function openFromList(p: Path) {
+  listScroll.frame = pathKey(path.value);
+  listScroll.top = scroller()?.scrollTop ?? 0;
+  await actions.select(p);
+  await nextTick();
+  scroller()?.scrollTo({ top: 0 });
+}
+watch(() => pathKey(path.value), async (key) => {
+  if (!listScroll.frame || key.startsWith(listScroll.frame + "/")) return;
+  const { frame, top } = listScroll;
+  listScroll.frame = "";
+  if (key !== frame) return;
+  await nextTick();
+  scroller()?.scrollTo({ top });
+});
 // A device or a bus has the same layout: the exchange or the devices on the left, the form as an inspector on the right
 const hub = computed(() => kind.value === "device" || kind.value === "bus");
 // The document: its overview (the buses, the history, the form as an inspector) and the PDF template on a tab of its own
@@ -589,14 +639,14 @@ const infoCapsule = computed<Array<{ text: string; tone?: string }> | null>(() =
 
 /** The capsule over the heading: the bus, the sender and the receivers of the frame. */
 const capsule = computed(() => {
-  if (!workspace.value) return null;
+  if (!workspace.value || kind.value !== "frame") return null;
   const bp = path.value.slice(0, 2);
   const bus = getAt(data.value, bp);
   return { busPath: bp, bus: displayName(bus, lang.value),
     speed: typeof bus?.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "" };
 });
 const receiversMenu = ref(false);
-watch(() => pathKey(head.value.path), () => { receiversMenu.value = false; });
+watch(() => pathKey(path.value), () => { receiversMenu.value = false; });
 function closeReceivers(e: Event) {
   if (!(e.target as HTMLElement | null)?.closest(".cap-wrap")) receiversMenu.value = false;
 }
@@ -650,8 +700,6 @@ function sectionSummary(sec: { custom: string | null; fields: FieldDef[] }): str
 }
 const muxSummary = computed(() => (muxControl.value?.selector
   ? t("sent at certain selector values: {n}", { n: muxControl.value.switched }) : t("off")));
-function goFrame() { if (framePath.value) void actions.select(framePath.value); }
-function goSignal() { if (kind.value === "flag") void actions.select(path.value.slice(0, -2)); }
 
 /** Exchange of the device, computed from the senders and receivers of all frames of the bus. */
 const exchange = computed(() => {
@@ -736,7 +784,8 @@ const canAddSdo = computed(() => kind.value === "frame" && (data.value?.buses?.[
 const isListItem = computed(() => typeof path.value[path.value.length - 1] === "number" && path.value.length > 1);
 
 function onCreate(start: number, length: number) {
-  if (framePath.value) void addSignal(framePath.value, { start_bit: start, bit_length: length });
+  const frame = framePath.value;
+  if (frame) void keepLayout(() => addSignal(frame, { start_bit: start, bit_length: length }));
 }
 function onLayout(p: Path, start: number, length: number) {
   void actions.apply([{ op: "set_layout", path: p, start_bit: start, bit_length: length }]);
@@ -751,9 +800,8 @@ function onFlag(p: Path, bit: number, length: number) {
 }
 function selectLayoutNode(p: Path) {
   const parent = p.slice(0, -2);
-  if (p[p.length - 2] === "flags" && String(getAt(data.value, [...parent, "values"]) ?? "").startsWith("structure:")) {
-    actions.select(parent);
-  } else actions.select(p);
+  const bound = p[p.length - 2] === "flags" && String(getAt(data.value, [...parent, "values"]) ?? "").startsWith("structure:");
+  void keepLayout(() => actions.select(bound ? parent : p));
 }
 
 // ------------------------------------------------------------------ multiplexing of the frame (#149)
@@ -817,8 +865,10 @@ async function setSelector(e: Event) {
 </script>
 
 <template>
-  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: workspace, stack: hub || docOverview }">
-    <div class="ne-top" :class="{ tabbed: !!structureOwner || kind === 'document' }">
+  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: workspace, stack: hub || docOverview }"
+       :style="{ minHeight: held.height ? held.height + 'px' : undefined }">
+    <div class="ne-top" :class="{ tabbed: !!structureOwner || kind === 'document' }"
+         :style="{ paddingBottom: held.top ? held.top + 'px' : undefined }">
     <header class="ne-head">
       <div class="ne-id">
         <div v-if="kind !== 'document'" class="crumbs">
@@ -828,27 +878,31 @@ async function setSelector(e: Event) {
           </template>
         </div>
         <div class="ne-titlerow">
+        <button v-if="objectPage" type="button" class="small ne-back" :title="objectPage.back + ' (Esc)'" @click="actions.select(objectPage.parent)">
+          <Icon name="back" />{{ objectPage.back }}</button>
         <h2>
-          <InlineRename v-if="renaming" :path="head.path" :field="renaming"
-                        :value="renaming === 'title' ? nodeTitle : head.node?.[renaming] ?? ''" @done="renaming = null" />
-          <template v-else-if="canRename(head.path)">
-            <template v-if="head.kind === 'device' && head.node?.short">
+          <span v-if="objectPage?.color" class="swatch" :style="{ background: objectPage.color }" />
+          <InlineRename v-if="renaming" :path="path" :field="renaming"
+                        :value="renaming === 'title' ? nodeTitle : node?.[renaming] ?? ''" @done="renaming = null" />
+          <template v-else-if="canRename(path)">
+            <template v-if="kind === 'device' && node?.short">
               <span class="renamable" :title="t('Double-click to edit the abbreviation')"
-                    @dblclick="renaming = 'short'">{{ head.node.short }}</span><span class="vsep" aria-hidden="true" />
+                    @dblclick="renaming = 'short'">{{ node.short }}</span><span class="vsep" aria-hidden="true" />
             </template>
             <span v-if="nodeTitle" class="renamable" :title="t('Double-click to edit the title')"
                   @dblclick="renaming = 'title'">{{ nodeTitle }}</span>
             <span class="renamable mono" :class="{ secondary: !!nodeTitle }" :title="t('Double-click to edit the identifier')"
-                  @dblclick="renaming = 'name'">{{ head.node?.name }}</span>
+                  @dblclick="renaming = 'name'">{{ node?.name }}</span>
           </template>
           <template v-else>
-            <SepText :text="head.kind === 'document' ? txt(head.node?.title, lang) : head.kind === 'history' ? t('Revision history')
-              : head.kind === 'revision' ? head.node?.version : head.kind === 'objects' ? displayName(getAt(data, head.path.slice(0, -1)), lang)
-                : head.node?.name" />
+            <SepText :text="kind === 'document' ? txt(node?.title, lang) : kind === 'history' ? t('Revision history')
+              : kind === 'revision' ? node?.version : kind === 'objects' ? displayName(getAt(data, path.slice(0, -1)), lang)
+                : node?.name" />
           </template>
-          <span v-if="head.kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
+          <span v-if="kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
+          <span v-if="objectPage" class="tag">{{ objectPage.label }}</span>
         </h2>
-        <!-- A frame, a signal, a flag: the bus, the sender and the receivers in one capsule -->
+        <!-- A frame: the bus, the sender and the receivers in one capsule -->
         <div v-if="capsule" class="cap-wrap">
           <div class="cap">
             <a class="cap-seg" :title="t('Bus')" @click="actions.select(capsule.busPath)">
@@ -916,8 +970,8 @@ async function setSelector(e: Event) {
         </div>
       </div>
       <div class="ne-actions">
-        <button v-if="headRef" class="icon" :title="t('Copy path {path}', { path: headRef })"
-                :aria-label="t('Copy path {path}', { path: headRef })" @click="copyRefPath(headRef)">
+        <button v-if="refPath" class="icon" :title="t('Copy path {path}', { path: refPath })"
+                :aria-label="t('Copy path {path}', { path: refPath })" @click="copyRefPath()">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
         </button>
         <!-- The node comes from an included file: the file and "Open the YAML" live here, not in a banner -->
@@ -932,7 +986,7 @@ async function setSelector(e: Event) {
           </div>
         </div>
         <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>
-        <template v-if="head.path === path && isListItem && !readonly && !store.selectedSender">
+        <template v-if="isListItem && !readonly && !store.selectedSender">
           <button class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg>
           </button>
@@ -982,10 +1036,12 @@ async function setSelector(e: Event) {
     <div :class="wide ? 'ne-main' : 'ne-plain'">
     <!-- Bit map for a frame, a signal, a flag -->
     <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" class="card">
-      <h3 class="layout-head">{{ t("Frame layout") }} <span class="chip">{{ frameData?.name }}</span>
-        <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span>
+      <h3 class="layout-head">
+        <template v-if="objectPage">{{ t("Position in the frame") }}</template>
+        <template v-else>{{ t("Frame layout") }} <span class="chip">{{ frameData?.name }}</span>
+          <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span></template>
         <span v-if="!isSdoFrame" class="layout-meta">
-          <span class="free">
+          <span v-if="!objectPage" class="free">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.2V11M8 5v.01" /></svg>
             {{ t("{n} bits free", { n: freeBits }) }}
           </span>
@@ -1027,7 +1083,7 @@ async function setSelector(e: Event) {
     <ObjectsTable v-if="kind === 'objects'" :key="pathKey(path)" :owner="path.slice(0, -1)" />
 
     <!-- Signals of the frame -->
-    <section v-if="(workspace || kind === 'frame') && !isSdoFrame" class="card">
+    <section v-if="kind === 'frame' && !isSdoFrame" class="card">
       <h3>
         {{ canopen ? t("Objects") : t("Signals") }} <span class="muted">{{ frameSignals.length }}</span>
         <span v-if="!readonly" class="card-actions">
@@ -1039,8 +1095,8 @@ async function setSelector(e: Event) {
         <thead><tr><th><span class="sr-only">{{ t("Color") }}</span></th><th>{{ canopen ? t("Object") : t("Signal") }}</th><th v-if="canopen">{{ t("Index") }}</th>
           <th>{{ t("Bits") }}</th><th>{{ t("Type") }}</th><th>{{ t("Description") }}</th></tr></thead>
         <tbody>
-          <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable" :class="{ sel: !r.s.synthetic && startsWith(path, r.s.path) }"
-              @click="r.s.synthetic ? (synthName = r.s.name) : actions.select(r.s.path)">
+          <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable"
+              @click="r.s.synthetic ? (synthName = r.s.name) : openFromList(r.s.path)">
             <td><span class="swatch" :style="{ background: store.state.palette[i % store.state.palette.length] }" /></td>
             <td><SepText :text="r.label" /><span v-if="r.label !== r.s.name" class="ident">{{ r.s.name }}</span><span
               v-if="r.s.synthetic" class="muted"> (SDO)</span></td>
@@ -1209,18 +1265,7 @@ async function setSelector(e: Event) {
     <div :class="wide ? 'ne-side' : 'ne-plain'">
     <!-- An SDO frame has no properties: anyone may send requests, its layout is the standard one -->
     <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" class="card" :class="{ insp: wide }">
-      <!-- The workspace: the form of the frame or of its selected signal, a tab for each -->
-      <div v-if="workspace" class="insp-tabs" role="tablist">
-        <button type="button" role="tab" :class="{ on: kind === 'frame' }" :aria-selected="kind === 'frame'" @click="goFrame">
-          {{ t("Frame") }} <span class="muted mono">{{ frameData?.name }}</span></button>
-        <button type="button" role="tab" :disabled="kind === 'frame'" :class="{ on: kind === 'signal' }" :aria-selected="kind === 'signal'"
-                @click="goSignal">
-          <span v-if="rsignal" class="swatch" :style="{ background: store.state.palette[(rframe?.signals.indexOf(rsignal) ?? 0) % store.state.palette.length] }" />
-          {{ canopen ? t("Object") : t("Signal") }} <span v-if="rsignal" class="muted mono">{{ rsignal.name }}</span></button>
-        <button v-if="kind === 'flag'" type="button" role="tab" class="on" aria-selected="true">
-          {{ t("Flag") }} <span class="muted mono">{{ node?.name }}</span></button>
-      </div>
-      <div v-else-if="hub || docOverview" class="insp-title">{{ t("Properties") }}</div>
+      <div v-if="wide" class="insp-title">{{ t("Properties") }}</div>
       <h3 v-else>{{ t("Properties") }} <span v-if="hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</span></h3>
       <!-- One row per section: its name on the left, its fields in a grid on the right (short fields take one
            column, the others two, texts the whole row) -->
@@ -1325,14 +1370,6 @@ async function setSelector(e: Event) {
         </div>
       </div>
       <p v-if="wide && hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</p>
-      <!-- The signal's own actions; the frame's are in the heading -->
-      <div v-if="workspace && kind !== 'frame'" class="insp-foot">
-        <button v-if="refPath" type="button" @click="copyRefPath()">{{ t("Copy path") }}</button>
-        <template v-if="!readonly && isListItem && !store.selectedSender">
-          <button type="button" @click="duplicateNode(path)">{{ t("Duplicate") }}</button>
-          <button type="button" class="danger" @click="removeSelected()">{{ t("Delete") }}</button>
-        </template>
-      </div>
     </section>
 
     <DocumentRequisites v-if="docPdf" />
