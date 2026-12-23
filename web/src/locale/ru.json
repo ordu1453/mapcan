@@ -513,5 +513,8 @@
   "Browse examples": "Посмотреть примеры",
   "New map…": "Новая карта…",
   "Open…": "Открыть…",
-  "Import DBC…": "Импорт DBC…"
+  "Import DBC…": "Импорт DBC…",
+  "Objects: {n}": "Объекты: {n}",
+  "receiver link": "ссылка у получателя",
+  "sender link": "ссылка у отправителя"
 }

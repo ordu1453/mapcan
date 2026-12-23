@@ -72,6 +72,25 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
   });
 
+  test("the search counts what it finds, lists the objects under their frame and opens them", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    const search = page.getByRole("searchbox");
+    const status = tree(page).getByRole("status");
+    await search.fill("pressure");
+    await expect(status).toHaveText("1 found");
+    await expect(tree(page).locator(".tree-row.match")).toHaveText(["pressure"]);
+    await tree(page).getByRole("button", { name: "pressure" }).click();
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
+    await expect(tree(page).locator(".tree-row.hit.selected")).toHaveCount(1);
+    await search.fill("nothing like that");
+    await expect(status).toHaveText("no matches");
+    // Without the search the tree has no objects again
+    await search.fill("");
+    await expect(status).toHaveCount(0);
+    await expect(tree(page).getByText("pressure", { exact: true })).toHaveCount(0);
+    await expect(tree(page).getByText("pump_state")).toBeVisible();
+  });
+
   test("a new encoding starts with its own fields, and a bit field gets flags", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state", "pressure");
@@ -369,6 +388,20 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeVisible();
     await page.getByRole("button", { name: "Export", exact: true }).click();
     await expect(page.getByRole("button", { name: "Markdown", exact: false })).toBeVisible();
+  });
+});
+
+test.describe("a CANopen map with frames of other devices", () => {
+  test.use({ files: { "canopen-node.yaml": "examples/canopen-node.yaml" }, open: "canopen-node.yaml" });
+
+  test("a CAN ID finds the frame at its sender and the link at its receiver, which says what it is", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("0x185");
+    await expect(tree(page).getByRole("status")).toHaveText("2 found");
+    await expect(tree(page).locator(".tree-row.match")).toHaveCount(2);
+    await expect(tree(page).locator(".tree-row.link.match")).toContainText("receiver link");
+    // A group counts the frames the search shows
+    await expect(tree(page).locator(".tree-group .gcount")).toHaveText(["1", "1"]);
   });
 });
 

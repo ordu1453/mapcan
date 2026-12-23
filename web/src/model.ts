@@ -109,6 +109,17 @@ export function txt(v: unknown, lang = "ru"): string {
 
 // ------------------------------------------------------------------ tree
 
+/** A signal of a frame (an object on a CANopen bus) that a search can find. */
+export interface TreeSignal {
+  key: string;
+  path: Path;
+  label: string;
+  /** The identifier, if the label is the title. */
+  ident: string;
+  hint: string;
+  search: string;
+}
+
 export interface TreeNode {
   frameGroup?: "tx" | "rx";
   key: string;
@@ -122,10 +133,10 @@ export interface TreeNode {
   meta?: string;
   /** A bus: its bit rate, the identifier on the second line (a device and a frame show sub there). */
   ident?: string;
-  /** The first frame of a direction group: how many frames the group has. */
-  groupCount?: number;
   children: TreeNode[];
   search: string;
+  /** A frame: its signals, which the tree shows only while a search finds them (not under a link to the frame). */
+  signals?: TreeSignal[];
   dir?: string | null;   // for frames: tx / rx / null (broadcast)
   /** A link to a frame of another device that the device receives (path is the original's path); the value is the sender. */
   from?: string;
@@ -214,10 +225,15 @@ export function deviceLabel(v: Data, lang: string): string {
   return v?.short ? String(v.short) : txt(v?.title, lang) || nameOf(obj(v));
 }
 
-const signalsMeta = (f: Data): string => {
+const signalsMeta = (f: Data, canopen: boolean): string => {
   const n = Array.isArray(f?.signals) ? f.signals.length : 0;
-  return n ? t("Signals: {n}", { n }) : "";
+  return !n ? "" : canopen ? t("Objects: {n}", { n }) : t("Signals: {n}", { n });
 };
+
+/** What a frame is found by, the same at its sender and in the links to it: names, description, CAN ID (hex, decimal). */
+const frameSearch = (f: Data, rf: ResolvedFrame | undefined, lang: string): string =>
+  [f.name, txt(f.title, lang), txt(f.description, lang), rf?.can_id != null ? `${hex(rf.can_id)} ${rf.can_id}` : "",
+    f.pgn != null ? hex(f.pgn, 4) : ""].join(" ").toLowerCase();
 
 export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: string, included: Included[] = [],
   busLoads: Map<string, { load: string; note?: string }> = new Map()): TreeNode[] {
@@ -239,6 +255,7 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
   const out: TreeNode[] = [doc];
   list(data?.buses).forEach((bus: Data, bi: number) => {
     const bp: Path = ["buses", bi];
+    const canopen = isCanopen(bus);
     const bnode: TreeNode = {
       key: pathKey(bp), path: bp, kind: "bus", label: displayName(bus, lang), sub: busLoads.get(pathKey(bp))?.load ?? "",
       subHint: busLoads.get(pathKey(bp))?.note || undefined,
@@ -257,13 +274,18 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         key: pathKey(fp), path: fp, kind: "frame",
         label: fromOther ? `${labelOf(rf!.sender)} · ${displayName(f, lang)}` : displayName(f, lang),
         sub: f.pgn != null ? `PGN ${hex(f.pgn, 4)}` : frameSub(rf), children: [],
-        meta: signalsMeta(f),
+        meta: signalsMeta(f, canopen),
         dir: rf?.device ? rf.direction : null,
-        search: [f.name, txt(f.title, lang), txt(f.description, lang), rf?.can_id != null ? hex(rf.can_id) : "",
-          rf?.can_id != null ? String(rf.can_id) : "", f.pgn != null ? hex(f.pgn, 4) : ""].join(" ").toLowerCase(),
+        search: frameSearch(f, rf, lang),
+        // Signals are reached from the frame, not from the traffic tree: only a search lists those it finds
+        signals: list(f.signals).map((s: Data, si: number) => {
+          const sp: Path = [...fp, "signals", si];
+          const label = displayName(s, lang);
+          const hint = txt(s.description, lang);
+          return { key: pathKey(sp), path: sp, label, ident: s.name != null && label !== s.name ? String(s.name) : "", hint,
+            search: [s.name, label, hint].join(" ").toLowerCase() };
+        }),
       };
-      // Signal and flag editors are reached from the frame layout, not from the traffic tree.
-      fnode.search += " " + list(f.signals).map((signal: Data) => [signal.name, txt(signal.title, lang), txt(signal.description, lang)].join(" ")).join(" ").toLowerCase();
       return fnode;
     };
     list(bus.frames).forEach((f: Data, fi: number) => bnode.children.push(frameNode(f, [...bp, "frames", fi])));
@@ -285,9 +307,8 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         dnode.children.push({
           key: `${pathKey(dp)}/received:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
           label: senderLabel ? `${senderLabel} · ${displayName(frame, lang)}` : displayName(frame, lang),
-          sub: frameSub(rf), meta: signalsMeta(frame), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
-          search: [rf.name, txt(frame.title, lang), rf.sender ?? "", sender?.short ?? "", txt(sender?.title, lang),
-            rf.can_id != null ? hex(rf.can_id) : ""].join(" ").toLowerCase(),
+          sub: frameSub(rf), meta: signalsMeta(frame, canopen), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
+          search: [frameSearch(frame, rf, lang), rf.sender ?? "", sender?.short ?? "", txt(sender?.title, lang)].join(" ").toLowerCase(),
         });
       }
       // Frames the device sends that are described at their receiver (sender: this device): links too, the label
@@ -298,10 +319,9 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         const frame = obj(getAt(data, rf.path));
         dnode.children.push({
           key: `${pathKey(dp)}/sent:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
-          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf), meta: signalsMeta(frame), children: [], dir: "tx",
+          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf), meta: signalsMeta(frame, canopen), children: [], dir: "tx",
           to: ownerLabel, sender: d.name,
-          search: [rf.name, txt(frame.title, lang), rf.device, ownerLabel, rf.can_id != null ? hex(rf.can_id) : ""]
-            .join(" ").toLowerCase(),
+          search: [frameSearch(frame, rf, lang), rf.device, ownerLabel].join(" ").toLowerCase(),
         });
       }
       // Keep the object dictionary first; group frame links and definitions by direction, then numeric CAN ID.
@@ -311,16 +331,10 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
           || (frames.get(pathKey(a.path))?.can_id ?? Infinity) - (frames.get(pathKey(b.path))?.can_id ?? Infinity);
       });
       let previous: string | undefined;
-      let first: TreeNode | undefined;
       const frameChildren = dnode.children.filter((c) => c.kind === "frame");
       for (const child of frameChildren) {
         const direction = child.dir === "rx" ? "rx" : "tx";
-        if (direction !== previous) {
-          child.frameGroup = direction;
-          first = child;
-          first.groupCount = 0;
-        }
-        first!.groupCount!++;
+        if (direction !== previous) child.frameGroup = direction;
         previous = direction;
       }
       dnode.meta = frameChildren.length ? t("Frames: {n}", { n: frameChildren.length }) : "";
@@ -331,6 +345,44 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
     out.push(bnode);
   });
   if (included.length) markIncluded(out, included);
+  return out;
+}
+
+// ------------------------------------------------------------------ search in the tree
+
+export interface TreeSearch {
+  /** Keys of the rows shown: what is found and the nodes above it. */
+  visible: Set<string>;
+  /** Keys of the rows found, signals too: they are highlighted and counted, the nodes above them are not. */
+  matched: Set<string>;
+  /** The signals to list under a frame, by the key of the frame. */
+  signals: Map<string, TreeSignal[]>;
+}
+
+/** Rows of the tree with all the words of the query; a link to a frame is a row of its own. The words may be shared
+ * between a frame and its signal ("status voltage"), and between several signals: then the frame is what is found. */
+export function searchTree(nodes: TreeNode[], query: string): TreeSearch | null {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!terms.length) return null;
+  const out: TreeSearch = { visible: new Set(), matched: new Set(), signals: new Map() };
+  const walk = (n: TreeNode, above: TreeNode[]): void => {
+    const missing = terms.filter((w) => !(n.search.includes(w) || (w.startsWith("0x") && n.sub.toLowerCase() === w)));
+    const signals = n.signals ?? [];
+    // The signals have the words the frame itself does not have; all of them, if it has them all
+    const need = missing.length ? missing : terms;
+    let found = signals.filter((s) => need.every((w) => s.search.includes(w)));
+    let self = !missing.length;
+    if (found.length) found.forEach((s) => out.matched.add(s.key));
+    else if (missing.length && missing.every((w) => signals.some((s) => s.search.includes(w)))) {
+      self = true;
+      found = signals.filter((s) => missing.some((w) => s.search.includes(w)));
+    }
+    if (self) out.matched.add(n.key);
+    if (found.length) out.signals.set(n.key, found);
+    if (self || found.length) [...above, n].forEach((x) => out.visible.add(x.key));
+    n.children.forEach((c) => walk(c, [...above, n]));
+  };
+  nodes.forEach((n) => walk(n, []));
   return out;
 }
 

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { buildTree, canonicalPath, deviceLabel, displayName, flagFits, includedFile, isLink, localPath, mergedPath,
-  namedTable, nodeKind, pathKey, shiftedFlags, viewOf, type TreeNode } from "../src/model";
+  namedTable, nodeKind, pathKey, searchTree, shiftedFlags, viewOf, type TreeNode } from "../src/model";
 import { issueUrl, ISSUES_URL } from "../src/links";
 import { areaOf, dictionary, freeIndex, occupiedIndices, kindOf, STANDARD, useKey, uses } from "../src/od";
 import type { ResolvedFrame } from "../src/types";
@@ -89,7 +89,50 @@ describe("frame ordering (#157)", () => {
       .filter((n) => n.kind === "frame");
     expect(nodes.map((n) => n.path)).toEqual([frames[1].path, frames[0].path, frames[2].path, frames[3].path]);
     expect(nodes.map((n) => n.frameGroup)).toEqual(["tx", undefined, undefined, "rx"]);
-    expect(nodes.map((n) => n.groupCount)).toEqual([3, undefined, undefined, 1]);
+  });
+});
+
+describe("search in the tree", () => {
+  const map = { buses: [{ name: "can1", protocol: "can", devices: [
+    { name: "drive", title: "Traction drive", frames: [
+      { name: "drive_status", description: "State of the drive", signals: [
+        { name: "speed", title: "Motor speed" }, { name: "torque", description: "Torque at the shaft" }, { name: "speed_limit" }] },
+      { name: "drive_info", signals: [{ name: "serial" }] }] },
+    { name: "vcu", title: "Controller", frames: [] }] }] };
+  const own = frame(["buses", 0, "devices", 0, "frames", 0],
+    { name: "drive_status", can_id: 0x185, device: "drive", sender: "drive", receivers: ["vcu"] });
+  const nodes = buildTree(map, new Map([[pathKey(own.path), own]]), "en");
+  const key = pathKey(own.path);
+  const link = `buses/0/devices/1/received:${key}`;
+  const search = (query: string) => {
+    const r = searchTree(nodes, query)!;
+    return { matched: [...r.matched].sort(), listed: (r.signals.get(key) ?? []).map((s) => s.label), visible: r.visible };
+  };
+
+  it("finds a signal under its frame and counts it, not the nodes above it", () => {
+    const r = search("torque");
+    expect(r.matched).toEqual([`${key}/signals/1`]);
+    expect(r.listed).toEqual(["torque"]);
+    expect([...r.visible].sort()).toEqual(["buses/0", "buses/0/devices/0", key].sort());
+    expect(search("shaft").listed).toEqual(["torque"]);
+    expect(search("motor").listed).toEqual(["Motor speed"]);
+  });
+
+  it("counts every route of a frame, by a hexadecimal or a decimal CAN ID", () => {
+    for (const id of ["0x185", "389"]) {
+      expect(search(id).matched).toEqual([key, link].sort());
+      expect(search(id).listed).toEqual([]);
+    }
+  });
+
+  it("needs all the words: in a node, shared by a frame and its signal, or by several signals", () => {
+    expect(search("drive_status torque").matched).toEqual([`${key}/signals/1`]);
+    expect(search("0x185 speed").listed).toEqual(["Motor speed", "speed_limit"]);
+    const several = search("torque limit");
+    expect(several.matched).toEqual([key]);
+    expect(several.listed).toEqual(["torque", "speed_limit"]);
+    expect(search("torque serial").matched).toEqual([]);
+    expect(searchTree(nodes, "  ")).toBeNull();
   });
 });
 
