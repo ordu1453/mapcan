@@ -519,6 +519,63 @@ test.describe("a map with floats of implied length", () => {
     await expect(page.locator(".mux-bar").getByRole("button", { name: "CELLS_1_3" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  for (const width of [900, 1024]) {
+    test(`the form and the list of a 64-byte frame are one click from its layout, and back: ${width}`, async ({ page, editor }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openEditor(page, editor);
+      await page.getByRole("searchbox").fill("log_record");
+      await tree(page).getByRole("button", { name: "log_record" }).click();
+      const layout = page.locator(".layout-head");
+      const form = page.locator(".insp");
+      const list = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Signals/ }) });
+      await layout.getByRole("button", { name: "Signals" }).click();
+      await expect(list.getByRole("button", { name: "payload" })).toBeInViewport();
+      await list.getByRole("button", { name: "Layout" }).click();
+      await expect(page.locator('.bg-cell[title="bit 0"]')).toBeInViewport();
+      // Next to the layout there is nothing to go back to
+      await expect(form.getByRole("button", { name: "Layout" })).toBeHidden();
+      await layout.getByRole("button", { name: "Signals" }).click();
+      const scroll = () => page.locator(".content").evaluate((e) => e.scrollTop);
+      const at = await scroll();
+      await list.getByRole("button", { name: "payload" }).click();
+
+      // The links are there from the keyboard too; the next Tab goes on from the title of the section
+      await layout.getByRole("button", { name: "Properties" }).press("Enter");
+      await expect(form.locator(".insp-title")).toBeFocused();
+      await expect(field(page, "Identifier")).toBeInViewport();
+      await form.getByRole("button", { name: "Layout" }).press("Enter");
+      await expect(page.locator('.bg-cell[title="bit 64"]')).toBeInViewport();
+      await layout.getByRole("button", { name: "Properties" }).click();
+      await form.getByRole("button", { name: "Back to frame" }).click();
+      await expect(page.locator(".node-editor h2")).toContainText("log_record");
+      await expect.poll(scroll).toBe(at);
+    });
+  }
+
+  test("beside the layout the form needs no link, and a drag in a scrolled layout does not move it", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("payload");
+    await tree(page).getByRole("button", { name: "payload" }).click();
+    await expect(page.locator(".insp-title")).toBeInViewport();
+    await expect(page.locator(".jumps button:visible")).toHaveCount(0);
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.locator(".content").evaluate((e) => { e.scrollTop = 420; });
+    await expect(page.locator(".layout-head").getByRole("button", { name: "Back to frame" })).toBeVisible();
+    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    const y = async () => (await cell(136).boundingBox())!.y;
+    const before = await y();
+    await cell(120).hover();
+    await page.mouse.down();
+    await cell(136).hover();
+    expect(await y()).toBe(before);
+    await page.mouse.up();
+    await expect(cell(136)).toHaveClass(/\bselected\b/);
+    expect(await y()).toBe(before);
+    // The page itself never scrolls, only its content
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+  });
+
   test("a float changed to an enum keeps its position and the layouts stay", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "BMS", "bms_status", "pack_voltage");

@@ -219,7 +219,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 
 .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 320px) 1fr; }
 .workspace.no-tree { grid-template-columns: 1fr; }
-.content { min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.content { position: relative; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 
 /* ------------------------------------------------------------------ tree */
 .tree-panel { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
@@ -692,6 +692,20 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 
 /* The heading of the layout: the frame's name as a chip, the free bits and the Grid / Ribbon switch on the right */
 .card > h3.layout-head { align-items: center; flex-wrap: wrap; margin-bottom: 12px; min-height: 28px; }
+/* The heading stays on top while a long layout scrolls, with the links to what is below it */
+.card > h3.layout-head.stuck { position: sticky; top: 0; z-index: 4; margin: -12px -14px 2px; padding: 12px 14px 10px; background: var(--panel); border-radius: 8px 8px 0 0; }
+.card > h3.layout-head.over { border-radius: 0; box-shadow: 0 1px 0 var(--line); }
+.layout-head:focus-visible, .card > h3:focus-visible, .insp-title:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.layout-head:focus, .card > h3:focus, .insp-title:focus { outline: none; }
+/* Links between the layout, the list and the form: each is there only while its target is out of view, in a place of its own */
+.jumps { display: inline-flex; flex-wrap: wrap; gap: 6px; font-weight: 400; }
+.jumps button { visibility: hidden; }
+.jumps button.away { visibility: visible; }
+.jumps .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.card > h3 > .jumps { margin-left: auto; align-self: center; }
+.card > h3.layout-head > .jumps, .card > h3 > .jumps + .card-actions { margin-left: 0; }
+@container ne (max-width: 560px) { .layout-head .jumps .lb { display: none; } }
+.insp-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .layout-head .chip { font-family: var(--mono); font-size: 12px; font-weight: 400; padding: 1px 7px; background: var(--hover); border: 1px solid var(--line); border-radius: 5px; }
 .layout-head .layout-meta { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; font-weight: 400; }
 .layout-head .free { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }

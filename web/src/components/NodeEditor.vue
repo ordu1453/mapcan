@@ -589,6 +589,55 @@ async function keepLayout(change: () => unknown) {
 watch(() => !!objectPage.value, (on) => { if (!on) release(); });
 onMounted(() => window.addEventListener("resize", release));
 onBeforeUnmount(() => window.removeEventListener("resize", release));
+// The bit map of a long frame takes several screens: links lead from it to what is below it (the form in a narrow window,
+// the list of signals) and back. A link shows only while its target is out of view; it keeps its place meanwhile, so
+// the layout does not move under the pointer.
+const layoutCard = ref<HTMLElement | null>(null);
+const listCard = ref<HTMLElement | null>(null);
+const propsCard = ref<HTMLElement | null>(null);
+const away = ref({ propsBelow: false, props: false, list: false, layout: false, back: false, over: false });
+function look() {
+  const el = scroller();
+  const card = layoutCard.value;
+  if (!el || !card || !workspace.value) return;
+  const view = el.getBoundingClientRect();
+  const layout = card.getBoundingClientRect();
+  const top = (x: Element | null | undefined) => x?.getBoundingClientRect().top ?? 0;
+  // A heading with a line or two under it counts as in view
+  const below = (x: HTMLElement | null) => !!x && top(x) > view.bottom - 80;
+  const byte = card.querySelector(".bg-cell.selected, .rb-sig.sel") ?? card.querySelector(".bitgrid-wrap");
+  const back = root.value?.querySelector(".ne-back");
+  const next = { propsBelow: top(propsCard.value) >= layout.bottom, props: below(propsCard.value), list: below(listCard.value),
+    layout: !!byte && byte.getBoundingClientRect().top < view.top, back: !!back && back.getBoundingClientRect().bottom < view.top,
+    over: layout.top < view.top };
+  if (JSON.stringify(next) !== JSON.stringify(away.value)) away.value = next;
+}
+let sizes: ResizeObserver | null = null;
+onMounted(() => {
+  scroller()?.addEventListener("scroll", look, { passive: true });
+  sizes = new ResizeObserver(look);
+  sizes.observe(scroller()!);
+  sizes.observe(root.value!);
+});
+onBeforeUnmount(() => { scroller()?.removeEventListener("scroll", look); sizes?.disconnect(); });
+watch([() => pathKey(path.value), layoutView, propsCard, listCard], () => nextTick(look));
+
+/** Go to a section of the page: to its start, with the focus on its title. */
+function jump(card: HTMLElement | null) {
+  const el = scroller();
+  if (!card || !el) return;
+  el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+  card.querySelector<HTMLElement>("[tabindex='-1']")?.focus({ preventScroll: true });
+}
+/** Back to the bit map: to the first byte of the selected signal, under the heading of the layout. */
+function jumpToLayout() {
+  const card = layoutCard.value;
+  jump(card);
+  const byte = card?.querySelector(".bg-cell.selected, .rb-sig.sel");
+  const el = scroller();
+  if (byte && el) el.scrollTop += Math.max(0, byte.getBoundingClientRect().top - el.getBoundingClientRect().top - 120);
+}
+
 // A signal picked in the list below the bit map opens at the top of its page; back in the frame, the list is where it was
 const listScroll = { frame: "", top: 0 };
 async function openFromList(p: Path, e: Event) {
@@ -1037,11 +1086,22 @@ async function setSelector(e: Event) {
     <div :class="wide ? 'ne-split' : 'ne-plain'">
     <div :class="wide ? 'ne-main' : 'ne-plain'">
     <!-- Bit map for a frame, a signal, a flag -->
-    <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" class="card">
-      <h3 class="layout-head">
+    <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" ref="layoutCard" class="card">
+      <h3 class="layout-head" :class="{ stuck: workspace, over: away.over }" tabindex="-1">
         <template v-if="objectPage">{{ t("Position in the frame") }}</template>
         <template v-else>{{ t("Frame layout") }} <span class="chip">{{ frameData?.name }}</span>
           <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span></template>
+        <span v-if="workspace" class="jumps">
+          <button v-if="away.propsBelow" type="button" class="small" :class="{ away: away.props }" :title="t('Go to the properties, below the layout')"
+                  @click="jump(propsCard)"><Icon name="down" />{{ t("Properties") }}</button>
+          <!-- Last: a link that is not needed leaves no gap between the others -->
+          <button v-if="objectPage" type="button" class="small" :class="{ away: away.back }" :title="objectPage.back + ' (Esc)'"
+                  :aria-label="objectPage.back" @click="goUp(objectPage.parent, $event, true)">
+            <Icon name="back" /><span class="lb">{{ objectPage.back }}</span></button>
+          <button v-if="kind === 'frame'" type="button" class="small" :class="{ away: away.list }"
+                  :title="canopen ? t('Go to the list of objects, below the layout') : t('Go to the list of signals, below the layout')"
+                  @click="jump(listCard)"><Icon name="down" />{{ canopen ? t("Objects") : t("Signals") }}</button>
+        </span>
         <span v-if="!isSdoFrame" class="layout-meta">
           <span v-if="!objectPage" class="free">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.2V11M8 5v.01" /></svg>
@@ -1085,9 +1145,12 @@ async function setSelector(e: Event) {
     <ObjectsTable v-if="kind === 'objects'" :key="pathKey(path)" :owner="path.slice(0, -1)" />
 
     <!-- Signals of the frame -->
-    <section v-if="kind === 'frame' && !isSdoFrame" class="card">
-      <h3>
+    <section v-if="kind === 'frame' && !isSdoFrame" ref="listCard" class="card">
+      <h3 tabindex="-1">
         {{ canopen ? t("Objects") : t("Signals") }} <span class="muted">{{ frameSignals.length }}</span>
+        <span v-if="workspace" class="jumps">
+          <button type="button" class="small" :class="{ away: away.layout }" @click="jumpToLayout"><Icon name="up" />{{ t("Layout") }}</button>
+        </span>
         <span v-if="!readonly" class="card-actions">
           <button v-if="canAddSdo" class="small" @click="addSdo(path)">+ {{ t("SDO exchange") }}</button>
           <button class="small" @click="addSignal(path)">+ {{ canopen ? t("Object") : t("Signal") }}</button>
@@ -1266,8 +1329,14 @@ async function setSelector(e: Event) {
     </div>
     <div :class="wide ? 'ne-side' : 'ne-plain'">
     <!-- An SDO frame has no properties: anyone may send requests, its layout is the standard one -->
-    <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" class="card" :class="{ insp: wide }">
-      <div v-if="wide" class="insp-title">{{ t("Properties") }}</div>
+    <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" ref="propsCard" class="card" :class="{ insp: wide }">
+      <div v-if="wide" class="insp-title" tabindex="-1">{{ t("Properties") }}
+        <span v-if="workspace && away.propsBelow" class="jumps">
+          <button v-if="objectPage" type="button" class="small" :class="{ away: away.back }" :title="objectPage.back + ' (Esc)'"
+                  @click="goUp(objectPage.parent, $event, true)"><Icon name="back" />{{ objectPage.back }}</button>
+          <button type="button" class="small" :class="{ away: away.layout }" @click="jumpToLayout"><Icon name="up" />{{ t("Layout") }}</button>
+        </span>
+      </div>
       <h3 v-else>{{ t("Properties") }} <span v-if="hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</span></h3>
       <!-- One row per section: its name on the left, its fields in a grid on the right (short fields take one
            column, the others two, texts the whole row) -->

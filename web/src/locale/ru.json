@@ -522,5 +522,9 @@
   "Another object": "Другой объект",
   "Another signal": "Другой сигнал",
   "Another flag": "Другой флаг",
-  "Click to open": "Откроется по щелчку"
+  "Click to open": "Откроется по щелчку",
+  "Layout": "Раскладка",
+  "Go to the properties, below the layout": "К свойствам, под раскладкой",
+  "Go to the list of objects, below the layout": "К списку объектов, под раскладкой",
+  "Go to the list of signals, below the layout": "К списку сигналов, под раскладкой"
 }
