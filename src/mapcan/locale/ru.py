@@ -290,7 +290,8 @@ RU: dict[str, str] = {
     "frame {name!r} is already defined on the bus": "кадр {name!r} уже описан на шине",
     "CAN ID {can_id:#05x} of frame {name!r} matches frame {other!r}":
         "CAN ID {can_id:#05x} кадра {name!r} совпадает с кадром {other!r}",
-    "CAN ID {can_id:#x} > 0x7FF": "CAN ID {can_id:#x} > 0x7FF",
+    "CAN ID {can_id:#x} does not fit in 11 bits: enter 0x7FF or less, or set extended: true (29-bit ID)":
+        "CAN ID {can_id:#x} не помещается в 11 бит: введите не больше 0x7FF или задайте extended: true (29-битный ID)",
     "brs is set on a bus that is not CAN FD and is not used": "brs задан на шине не CAN FD и не используется",
     "brs on a bus without fd: true is not used": "brs у шины без fd: true не используется",
     "brs of a frame on a bus without fd: true is not used": "brs у кадра на шине без fd: true не используется",
@@ -443,7 +444,10 @@ RU: dict[str, str] = {
     "value {value} ({name}) does not fit in {bits} bits (unsigned: {lo}..{hi})":
         "значение {value} ({name}) не помещается в {bits} бит (беззнаковое: {lo}..{hi})",
     "initial = {value:g} → raw {raw} outside {lo}..{hi}": "initial = {value:g} → raw {raw} вне {lo}..{hi}",
-    "initial = {value:g} outside min/max": "initial = {value:g} вне min/max",
+    "initial = {value:g} is less than min: enter {limit:g} or more":
+        "initial = {value:g} меньше min: введите {limit:g} или больше",
+    "initial = {value:g} is greater than max: enter {limit:g} or less":
+        "initial = {value:g} больше max: введите {limit:g} или меньше",
     "signal {name!r} has mux, but the frame has no multiplexer":
         "у сигнала {name!r} задан mux, но в кадре нет multiplexer",
     "flag {name!r} overlaps {other!r} at bit {bit}": "флаг {name!r} пересекается с {other!r} по биту {bit}",
@@ -454,7 +458,10 @@ RU: dict[str, str] = {
         "сигнал {name!r} пересекается с {other!r}: {bits} (байт {byte})",
     "value {name!r} is spelled differently from {main!r} elsewhere":
         "значение {name!r} записано иначе, чем {main!r} в других местах",
-    "min {min} > max {max}": "min {min} > max {max}",
+    "min {min:g} is greater than max {max:g}: lower min or raise max":
+        "min {min:g} больше max {max:g}: уменьшите min или увеличьте max",
+    "factor cannot be 0: enter a nonzero scale, such as 1 or 0.01":
+        "factor не может быть 0: введите ненулевой масштаб, например 1 или 0.01",
     "mux {value} does not fit in selector {name!r}": "mux {value} не помещается в селектор {name!r}",
     "mux {value} is missing from the values of selector {name!r}":
         "mux {value} отсутствует в values селектора {name!r}",

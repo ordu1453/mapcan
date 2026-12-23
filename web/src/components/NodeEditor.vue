@@ -730,6 +730,19 @@ const isOpen = (title: string | undefined) =>
 function toggleSection(title: string | undefined) {
   openSections.value = { ...openSections.value, [kind.value]: isOpen(title) ? "-" : sectionName(title) };
 }
+/** The section with the field at this path of the node; null if no field of the form is there. */
+function sectionOf(p: Path) {
+  if (!startsWith(p, path.value)) return null;
+  const key = String(p[path.value.length]);
+  const custom = ["start_bit", "bit_length", "byte", "bit", "byte_length"].includes(key) ? "position"
+    : ["trigger", "cycle_ms"].includes(key) ? "transmission" : null;
+  return sections.value.find((sec) => (custom && sec.custom === custom) || sec.fields.some((f) => startsWith(p, fieldPath(f)))) ?? null;
+}
+// Going to a message of the Validation panel opens the section of its field
+watch(() => store.focusPath, (p) => {
+  const sec = p ? sectionOf(p) : null;
+  if (sec && !isOpen(sec.title)) toggleSection(sec.title);
+});
 /** One line for a folded section: the values it holds. */
 function sectionSummary(sec: { custom: string | null; fields: FieldDef[] }): string {
   if (sec.custom === "position" && rsignal.value) {
@@ -1094,8 +1107,8 @@ async function setSelector(e: Event) {
         <span v-if="workspace" class="jumps">
           <button v-if="away.propsBelow" type="button" class="small" :class="{ away: away.props }" :title="t('Go to the properties, below the layout')"
                   @click="jump(propsCard)"><Icon name="down" />{{ t("Properties") }}</button>
-          <!-- Last: a link that is not needed leaves no gap between the others -->
-          <button v-if="objectPage" type="button" class="small" :class="{ away: away.back }" :title="objectPage.back + ' (Esc)'"
+          <!-- With the form in view, its own link is enough -->
+          <button v-if="objectPage" type="button" class="small" :class="{ away: away.back && (away.props || !away.propsBelow) }" :title="objectPage.back + ' (Esc)'"
                   :aria-label="objectPage.back" @click="goUp(objectPage.parent, $event, true)">
             <Icon name="back" /><span class="lb">{{ objectPage.back }}</span></button>
           <button v-if="kind === 'frame'" type="button" class="small" :class="{ away: away.list }"

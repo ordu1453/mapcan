@@ -798,7 +798,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .diag-count.info { color: var(--info); }
 .diag-count.zero, .diag-count.off { color: var(--muted); }
 .diag-count.off .i, .diag-count.off b { opacity: 0.55; }
-.diag-count-name { color: var(--muted); }
+.diag-count-name { color: var(--muted); text-transform: capitalize; }
 .diag-first { min-width: 0; flex: 1; justify-content: flex-start; color: var(--muted); text-align: left; }
 .diag-first .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diag-first:hover { color: var(--fg); }
@@ -816,7 +816,8 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .diag-panel li.warning .lvl { color: var(--warning); }
 .diag-panel li.info .lvl { color: var(--info); }
 .diag-panel li.empty { display: block; border-left-color: transparent; cursor: default; }
-.diag-panel .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long path loses its start, not the field at its end */
+.diag-panel .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
 @media (prefers-reduced-motion: no-preference) { .diag-toggle .chev { transition: transform 0.12s ease; } }
 
 /* ------------------------------------------------------------------ modal dialogs */

@@ -91,6 +91,29 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(tree(page).getByText("pump_state")).toBeVisible();
   });
 
+  test("a value that cannot be is explained at its field and in the panel, until it is corrected", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state", "pressure");
+    await openSection(page, "Value");
+    const factor = field(page, "Factor (scale)");
+    await factor.fill("0");
+    await factor.press("Enter");
+    await expect(page.locator(".field-msg.error")).toContainText("enter a nonzero scale");
+    const message = page.locator(".diag-panel li.error");
+    await expect(message).toContainText("enter a nonzero scale");
+    await expect(message.locator(".path")).toHaveAttribute("title", "buses[0].devices[0].frames[0].signals[2].factor");
+    await expect(page.locator(".diag-count.error")).toHaveText(/errors\s*1/);
+    // The message leads to its field, from the keyboard as well: the section of the field opens
+    await page.locator(".crumbs").getByRole("button", { name: "pump_state" }).click();
+    await openSection(page, "General");
+    await message.getByRole("button").press("Enter");
+    await expect(factor).toBeFocused();
+    await factor.fill("0.02");
+    await factor.press("Enter");
+    await expect(message).toHaveCount(0);
+    await expect(page.getByText("Map is valid")).toBeVisible();
+  });
+
   test("a new encoding starts with its own fields, and a bit field gets flags", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state", "pressure");

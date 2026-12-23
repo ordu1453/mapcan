@@ -540,6 +540,32 @@ def test_scaled_rules():
     assert {"range-overflow", "zero-factor", "min-max"} <= c
 
 
+def test_messages_say_how_to_correct_the_value():
+    text = one_bus("""
+        - name: f
+          id: 0x800
+          length: 8
+          signals:
+            - {name: a, encoding: number, description: x, byte: 0, byte_length: 1, factor: 0}
+            - {name: b, encoding: number, description: x, byte: 1, byte_length: 1, min: 10, max: 5}
+            - {name: c, encoding: number, description: x, byte: 2, byte_length: 1, min: 2, max: 5, initial: 1}
+            - {name: d, encoding: number, description: x, byte: 3, byte_length: 1, min: 2, max: 5, initial: 9}
+    """)
+    _, report = run(text)
+    found = [(d.code, d.path, d.message) for d in report.diagnostics if d.code in (
+        "zero-factor", "min-max", "can-id-range", "initial-range")]
+    signals = "buses[0].devices[0].frames[0].signals"
+    assert sorted(found) == sorted([
+        ("can-id-range", "buses[0].devices[0].frames[0].id",
+         "CAN ID 0x800 does not fit in 11 bits: enter 0x7FF or less, or set extended: true (29-bit ID)"),
+        ("zero-factor", f"{signals}[0].factor",
+         "factor cannot be 0: enter a nonzero scale, such as 1 or 0.01"),
+        ("min-max", f"{signals}[1].min", "min 10 is greater than max 5: lower min or raise max"),
+        ("initial-range", f"{signals}[2].initial", "initial = 1 is less than min: enter 2 or more"),
+        ("initial-range", f"{signals}[3].initial", "initial = 9 is greater than max: enter 5 or less"),
+    ])
+
+
 def test_sdo_rules():
     c = codes(one_bus("""
         - name: f
