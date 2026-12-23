@@ -55,6 +55,7 @@ test.describe("a map opened by mapcan serve", () => {
 
     // A reload of the page keeps the server's undo history
     await page.reload();
+    await expect(tree(page).getByText("Demo bus")).toBeVisible();
     await select(page, "Pump", "pump_state", "pressure");
     await openSection(page, "Value");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.02");
