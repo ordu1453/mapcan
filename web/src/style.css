@@ -680,6 +680,16 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .bitgrid-info dt { color: var(--muted); font-size: 11.5px; }
 .bitgrid-info dd { margin: 0; }
 
+/* Beside the pointer: another signal than the selected one, whose values stay in the strip under the grid */
+.bitgrid-wrap { position: relative; }
+.bit-peek {
+  position: absolute; z-index: 5; display: flex; flex-direction: column; gap: 2px; max-width: 260px; padding: 6px 10px; pointer-events: none;
+  background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; box-shadow: var(--shadow); font-size: 12px;
+}
+.bit-peek .who { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bit-peek b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bit-peek .mono { flex: none; }
+
 /* The heading of the layout: the frame's name as a chip, the free bits and the Grid / Ribbon switch on the right */
 .card > h3.layout-head { align-items: center; flex-wrap: wrap; margin-bottom: 12px; min-height: 28px; }
 .layout-head .chip { font-family: var(--mono); font-size: 12px; font-weight: 400; padding: 1px 7px; background: var(--hover); border: 1px solid var(--line); border-radius: 5px; }

@@ -5,9 +5,9 @@
 //  * handles on the least/most significant bit (little-endian): changing the length;
 //  * in the selected bit field, a flag is selected by a click, moved by dragging and resized at its edges; Alt+drag
 //    moves the whole field (#150).
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { coexist, occupiedBits, rangeLabel } from "../bits";
-import { flagFits, samePath, startsWith } from "../model";
+import { flagFits, pathKey, samePath, startsWith } from "../model";
 import type { Path, ResolvedFlag, ResolvedFrame, ResolvedSignal } from "../types";
 import { t } from "../i18n";
 
@@ -459,6 +459,48 @@ function onDouble(c: Cell) {
   if (!props.readonly && !c.owners.length) emit("create", c.bit, 1);
 }
 
+// ------------------------------------------------------------------ another signal under the pointer
+
+const wrap = ref<HTMLElement | null>(null);
+/** The pointer over the layout, once it has moved since the selection: a page opened under a pointer at rest names
+ * no other signal. */
+const pointer = ref<{ x: number; y: number; above: boolean } | null>(null);
+let pressed: { x: number; y: number } | null = null;
+const onPress = (e: PointerEvent) => { pressed = { x: e.clientX, y: e.clientY }; };
+watch(() => pathKey(props.selected), () => { pointer.value = null; });
+function onMove(e: MouseEvent) {
+  if (!pointer.value && pressed && e.clientX === pressed.x && e.clientY === pressed.y) return;
+  const box = wrap.value!.getBoundingClientRect();
+  const top = wrap.value!.closest(".content")?.getBoundingClientRect().top ?? 0;
+  pointer.value = { x: e.clientX - box.left, y: e.clientY - box.top, above: e.clientY - top > 90 };
+}
+
+const bitsOf = (s: { occupied: number[] }) => (s.occupied.length === 1 ? t("bit {bit}", { bit: s.occupied[0] })
+  : t("bits {range}", { range: rangeLabel(Math.min(...s.occupied), Math.max(...s.occupied)) }));
+const lengthOf = (n: number) => (n === 1 ? t("1 bit") : t("{n} bits", { n }));
+
+/** What a click under the pointer would open instead of the selected signal or flag. */
+const other = computed(() => {
+  const sel = selectedSignal.value;
+  if (!sel || drag.value || !pointer.value) return null;
+  const c = !ribbonView.value && hover.value !== null ? cells.value[hover.value] : null;
+  const s = ribbonView.value ? hoverSig.value : c && !c.owners.includes(sel) ? c.owners[0] : null;
+  if (s && s !== sel) {
+    return { label: props.objects ? t("Another object") : t("Another signal"), name: s.name, color: colorOf(s), bits: bitsOf(s) };
+  }
+  const flag = c?.owners[0] === sel && c.flagIndex !== null ? sel.flags[c.flagIndex] : null;
+  if (!flag || c!.flagIndex === selectedFlagIndex.value) return null;
+  return { label: selectedFlag.value ? t("Another flag") : t("Flag"), name: flag.name, color: colorOf(sel), bits: bitsOf(flag) };
+});
+/** Beside the pointer, on the side with more room; above it, so that the strip of the selected signal stays visible. */
+const otherStyle = computed(() => {
+  const p = pointer.value;
+  if (!p || !wrap.value) return {};
+  const { width, height } = wrap.value.getBoundingClientRect();
+  return { ...(p.x < width / 2 ? { left: `${p.x + 14}px` } : { right: `${width - p.x + 14}px` }),
+    ...(p.above ? { bottom: `${height - p.y + 10}px` } : { top: `${p.y + 14}px` }) };
+});
+
 function onKey(e: KeyboardEvent) {
   // Esc cancels a drag (and does not also leave the node)
   if (e.key === "Escape" && drag.value) {
@@ -469,10 +511,12 @@ function onKey(e: KeyboardEvent) {
 
 onMounted(() => {
   window.addEventListener("mouseup", onUp);
+  window.addEventListener("pointerdown", onPress, true);
   window.addEventListener("keydown", onKey);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("mouseup", onUp);
+  window.removeEventListener("pointerdown", onPress, true);
   window.removeEventListener("keydown", onKey);
 });
 
@@ -505,19 +549,25 @@ const status = computed(() => {
       : t("Drag across two or more free bits to add a signal (double-click: one bit). Drag a signal to move it, its edge to resize.");
 });
 
-/** The strip under the grid: the signal under the cursor, else the selected one; null during a drag or with none. */
+/** The strip under the grid: the selected signal or flag, whatever the cursor is over; with none selected, the signal
+ * under the cursor. Null during a drag or with neither. */
 const info = computed(() => {
   if (drag.value) return null;
+  const f = selectedFlag.value;
+  if (f) {
+    return { name: f.name, color: colorOf(selectedSignal.value!), kind: t("Flag"),
+      bits: rangeLabel(Math.min(...f.occupied), Math.max(...f.occupied)), length: lengthOf(f.bit_length) };
+  }
   const c = !ribbonView.value && hover.value !== null ? cells.value[hover.value] : null;
-  const s = (c ? c.owners[0] : hoverSig.value) ?? selectedSignal.value;
+  const s = selectedSignal.value ?? (c ? c.owners[0] : hoverSig.value);
   if (!s) return null;
-  const flag = c?.owners[0] === s ? c.flag : null;
+  const flag = !selectedSignal.value && c?.owners[0] === s ? c.flag : null;
   return {
     name: s.name,
     color: colorOf(s),
     kind: flag ? t("Flag {name}", { name: flag }) : s.flags.length || s.encoding === "bitfield" ? t("Bit field") : props.objects ? t("Object") : t("Signal"),
     bits: rangeLabel(Math.min(...s.occupied), Math.max(...s.occupied)),
-    length: t("{n} bits", { n: s.bit_length }),
+    length: lengthOf(s.bit_length),
     order: s.byte_order === "big_endian" ? t("big-endian") : t("little-endian"),
     encoding: s.encoding === "number" ? `${s.encoding}, ${s.signed ? t("signed") : t("unsigned")}` : s.encoding,
   };
@@ -525,7 +575,7 @@ const info = computed(() => {
 </script>
 
 <template>
-  <div class="bitgrid-wrap">
+  <div ref="wrap" class="bitgrid-wrap" @mousemove="onMove" @mouseleave="pointer = null">
     <div v-if="ribbonView" class="ribbon" :class="{ 'has-selection': selectedBits.size > 0 }" @mouseleave="hoverSig = null">
       <div v-for="strip in strips" :key="strip.first" class="rb" :style="{
              gridTemplateColumns: `repeat(${strip.cols}, minmax(0, 1fr))`,
@@ -535,7 +585,7 @@ const info = computed(() => {
         <div v-for="y in strip.cols / 8" :key="'y' + y" class="rb-byte" :class="{ odd: y % 2 === 1 }"
              :style="{ gridColumn: `${(y - 1) * 8 + 1} / span 8`, gridRow: `2 / span ${strip.lanes}` }" />
         <div v-for="(r, i) in strip.runs" :key="'r' + i" class="rb-sig" :class="{ sel: selectedSignal === r.sig }"
-             :title="`${r.sig.name}: ${t('bits {range}', { range: rangeLabel(r.sig.start_bit, r.sig.start_bit + r.sig.bit_length - 1) })}`"
+             :title="selectedSignal ? undefined : `${r.sig.name}: ${t('bits {range}', { range: rangeLabel(r.sig.start_bit, r.sig.start_bit + r.sig.bit_length - 1) })}`"
              :style="{ gridRow: r.lane + 2, gridColumn: `${r.start + 1} / span ${r.len}`, background: colorOf(r.sig) }"
              @click="pickSignal(r.sig)" @mouseenter="hoverSig = r.sig">
           <span v-if="r.len >= 6 && (!focused || focused === r.sig)">{{ r.sig.name }}</span>
@@ -582,11 +632,17 @@ const info = computed(() => {
       <dl>
         <div><dt>{{ t("Bits") }}</dt><dd class="mono">{{ info.bits }}</dd></div>
         <div><dt>{{ t("Length") }}</dt><dd class="mono">{{ info.length }}</dd></div>
-        <div><dt>{{ t("Order") }}</dt><dd class="mono">{{ info.order }}</dd></div>
-        <div><dt>{{ t("Encoding") }}</dt><dd class="mono">{{ info.encoding }}</dd></div>
+        <div v-if="info.order"><dt>{{ t("Order") }}</dt><dd class="mono">{{ info.order }}</dd></div>
+        <div v-if="info.encoding"><dt>{{ t("Encoding") }}</dt><dd class="mono">{{ info.encoding }}</dd></div>
       </dl>
     </div>
     <div v-else class="bitgrid-info hint">{{ status }}</div>
+    <div v-if="other" class="bit-peek" :style="otherStyle">
+      <span class="muted">{{ other.label }}</span>
+      <span class="who"><i class="swatch" :style="{ background: other.color }" /><b>{{ other.name }}</b>
+        <span class="mono">{{ other.bits }}</span></span>
+      <span class="muted">{{ t("Click to open") }}</span>
+    </div>
     <!-- Under the grid: the grid starts right under the heading's Bits tab -->
     <div v-if="muxOptions.length && !focused" class="mux-bar">
       <span class="mux-label">{{ t("Selector") }} <b class="mono">{{ selector?.name }}</b></span>

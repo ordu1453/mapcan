@@ -235,6 +235,49 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(labels.filter({ hasText: "pressure" }).first()).toBeVisible();
   });
 
+  test("the values under the layout are of the selected object, whatever the pointer is over", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const info = page.locator(".bitgrid-info");
+    const peek = page.locator(".bit-peek");
+    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    // The page opens with another object under the pointer at rest: it is not named
+    const row = page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" });
+    await row.scrollIntoViewIfNeeded();
+    await row.click();
+    await expect(info).toContainText(/pressure.*16–31/);
+    await expect(peek).toHaveCount(0);
+
+    await cell(45).hover();
+    await expect(peek).toHaveText(/Another object\s*speed\s*bits 40–55/);
+    await expect(info).toContainText(/pressure.*16–31/);
+    await cell(60).hover();
+    await expect(peek).toHaveCount(0);
+    await cell(45).click();
+    await expect(info).toContainText(/speed.*40–55/);
+
+    // The page of a flag has the values of the flag, not those of its field
+    await cell(8).click();
+    await cell(9).hover();
+    await expect(info).toContainText(/alarms.*8–15/);
+    await expect(peek).toContainText("dry_run");
+    await cell(8).click();
+    await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
+    await expect(info).toContainText(/overheat.*Bits8Length1 bit/);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Ribbon" }).click();
+    await page.locator(".rb-sig").nth(3).hover();
+    await expect(info).toContainText(/alarms.*8–15/);
+    await expect(peek).toHaveText(/Another object\s*temperature\s*bits 32–39/);
+    // On the page of the frame nothing is selected: the strip names what is under the pointer
+    await page.getByRole("button", { name: "Back to frame" }).click();
+    await page.locator(".rb-sig").nth(3).hover();
+    await expect(info).toContainText("temperature");
+    await expect(peek).toHaveCount(0);
+  });
+
   // In a narrow window the heading of the frame takes more lines than that of a signal; in a low one the page is scrolled
   for (const [width, height] of [[1280, 800], [900, 800], [1280, 480]]) {
     test(`selecting a signal in the layout does not move the layout: ${width}×${height}`, async ({ page, editor }) => {
