@@ -5,6 +5,7 @@ import { computed, ref, watch } from "vue";
 import { actions, toast } from "../store";
 import { parseInteger } from "@mapcan/forms";
 import { addFlag } from "../edit";
+import { openNode } from "../nav";
 import { pathKey, shiftedFlags, startsWith, txt } from "../model";
 import type { Diagnostic, Path } from "../types";
 import { t } from "../i18n";
@@ -115,8 +116,9 @@ function remove(i: number) {
           </td>
           <td><input :value="txt(f.description)" :readonly="readonly" @change="setText(i, 'description', $event)" /></td>
           <td class="act">
-            <button class="icon" :title="t('Open')" @click="actions.select([...path, 'flags', i])"><Icon name="chevr" /></button>
-            <button v-if="!readonly" class="icon" :title="t('Delete')" @click="remove(i)"><Icon name="close" /></button>
+            <button class="icon" :title="t('Open')" :aria-label="t('Open')" :data-open="pathKey([...path, 'flags', i])"
+                    @click="openNode([...path, 'flags', i], $event)"><Icon name="chevr" /></button>
+            <button v-if="!readonly" class="icon" :title="t('Delete')" :aria-label="t('Delete')" @click="remove(i)"><Icon name="close" /></button>
           </td>
         </tr>
       </tbody>

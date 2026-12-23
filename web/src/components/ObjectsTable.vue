@@ -6,6 +6,7 @@ import { hex } from "../bits";
 import { deviceLabel, getAt, isCanopen, pathKey, startsWith, uniqueName } from "../model";
 import { AREAS, DATA_TYPES, DEVICE_AREA, dictionary, freeIndex, occupiedIndices, kindOf, objectTypeOps, standardAt, standardOffers, withSdo, type Area, type DictRow,
   type Standard } from "../od";
+import { openNode } from "../nav";
 import { actions, lang, store, toast, viewData } from "../store";
 import type { Diagnostic, Op, Path } from "../types";
 import { t } from "../i18n";
@@ -110,17 +111,21 @@ const messages = (ds: Diagnostic[]) => ds.map((d) => d.message).join("\n") || un
 // one, so a double click does not leave the page.
 const renaming = ref<string | null>(null);
 let clickTimer: ReturnType<typeof setTimeout> | null = null;
-function onNameClick(p: Path) {
+function onNameClick(p: Path, e: MouseEvent) {
   if (clickTimer) clearTimeout(clickTimer);
+  if (!e.detail) {                           // Enter or Space: there is no second click to wait for
+    void openNode(p, e);
+    return;
+  }
   clickTimer = setTimeout(() => {
     clickTimer = null;
     void actions.select(p);
   }, 250);
 }
-async function onNameDblClick(p: Path, inherited: boolean) {
+async function onNameDblClick(p: Path) {
   if (clickTimer) clearTimeout(clickTimer);
   clickTimer = null;
-  if (readonly.value || inherited) return;
+  if (readonly.value) return;
   renaming.value = pathKey(p);
   await nextTick();
   const el = document.querySelector<HTMLInputElement>(".od-table input.od-rename");
@@ -219,8 +224,8 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
         </tr></thead>
         <tbody v-for="a in areas" :key="a.first">
           <!-- The heading of an area, as a section heading in code: it folds the area, its + adds an object -->
-          <tr class="od-area" :aria-expanded="!folded.has(a.first)" @click="fold(a)">
-            <td class="od-twisty">{{ folded.has(a.first) ? "▸" : "▾" }}</td>
+          <tr class="od-area" @click="fold(a)">
+            <td class="od-twisty"><button type="button" class="node-link" :aria-expanded="!folded.has(a.first)" :aria-label="t(a.title)">{{ folded.has(a.first) ? "▸" : "▾" }}</button></td>
             <td :colspan="COLUMNS + extraColumns">
               <span class="mono">{{ hex(a.first, 4) }}–{{ hex(a.last, 4) }}</span> {{ t(a.title) }}
             </td>
@@ -257,14 +262,16 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
                 <template v-else-if="l.row">
                   <tr :class="['od-obj', level(ownDiags(l.row.path)), { 'od-inherited': l.row.inherited, 'od-group': kindOf(l.row.obj) !== 'var' }]"
                       :title="messages(ownDiags(l.row.path))">
-                    <td class="od-twisty" @click="toggle(l.row)">{{ kindOf(l.row.obj) === "var" ? "" : isOpen(l.row) ? "▾" : "▸" }}</td>
+                    <td class="od-twisty" @click="toggle(l.row)"><button v-if="kindOf(l.row.obj) !== 'var'" type="button" class="node-link" :aria-expanded="isOpen(l.row)"
+                                                                   :aria-label="isOpen(l.row) ? t('Collapse') : t('Expand')">{{ isOpen(l.row) ? "▾" : "▸" }}</button></td>
                     <td class="mono">{{ indexText(l.row.index) }}<span v-if="kindOf(l.row.obj) === 'var'">:00</span></td>
                     <td>
                       <input v-if="renaming === pathKey(l.row.path)" class="mono od-rename" :value="l.row.obj?.name"
                              :aria-label="t('Identifier')" @change="rename(l.row.path, $event)" @blur="rename(l.row.path, $event)"
                              @keydown.esc.stop="renaming = null" />
-                      <span v-else class="mono od-name" :title="t('A click opens the object, a double click renames it')"
-                            @click="!l.row.inherited && onNameClick(l.row.path)" @dblclick="onNameDblClick(l.row.path, l.row.inherited)">{{ l.row.obj?.name }}</span>
+                      <span v-else-if="l.row.inherited" class="mono od-name">{{ l.row.obj?.name }}</span>
+                      <button v-else type="button" class="node-link mono od-name" :title="t('A click opens the object, a double click renames it')" :data-open="pathKey(l.row.path)"
+                              @click="onNameClick(l.row.path, $event)" @dblclick="onNameDblClick(l.row.path)">{{ l.row.obj?.name }}</button>
                       <select class="od-kind mono" :value="kindOf(l.row.obj)" :disabled="readonly || l.row.inherited"
                               :aria-label="t('Object type')" @change="setObjectType(l.row, $event)">
                         <option value="var">var</option><option value="array">array</option><option value="record">record</option>
@@ -309,9 +316,10 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
                         <input v-if="renaming === pathKey([...l.row.path, 'entries', ei])" class="mono od-rename" :value="e?.name"
                                :aria-label="t('Identifier')" @change="rename([...l.row.path, 'entries', ei], $event)"
                                @blur="rename([...l.row.path, 'entries', ei], $event)" @keydown.esc.stop="renaming = null" />
-                        <span v-else class="mono od-name" :title="t('A click opens the entry, a double click renames it')"
-                              @click="!l.row.inherited && onNameClick([...l.row.path, 'entries', ei])"
-                              @dblclick="onNameDblClick([...l.row.path, 'entries', ei], l.row.inherited)">{{ e?.name }}</span>
+                        <span v-else-if="l.row.inherited" class="mono od-name">{{ e?.name }}</span>
+                        <button v-else type="button" class="node-link mono od-name" :title="t('A click opens the entry, a double click renames it')"
+                                :data-open="pathKey([...l.row.path, 'entries', ei])" @click="onNameClick([...l.row.path, 'entries', ei], $event)"
+                                @dblclick="onNameDblClick([...l.row.path, 'entries', ei])">{{ e?.name }}</button>
                       </td>
                       <td class="act">
                         <span v-if="l.row.inherited" class="od-icon od-lock" :title="t('An object of the bus: it is changed on the bus\'s page')"

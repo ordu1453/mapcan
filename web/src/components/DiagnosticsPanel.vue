@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { LEVEL_ICONS as ICONS } from "../levelIcons";
 
 const LEVELS: Level[] = ["error", "warning", "info"];
+const LEVEL_NAMES: Record<Level, string> = { error: t("errors"), warning: t("warnings"), info: t("notes") };
 const show = ref<Record<Level, boolean>>({ error: true, warning: true, info: false });
 
 const all = diagnostics;
@@ -71,11 +72,11 @@ function go(d: Diagnostic) {
         <b>{{ t("Validation") }}</b>
       </button>
       <button v-for="lvl in LEVELS" v-show="problems || (lvl === 'info' && counts.info)" :key="lvl" type="button" class="diag-count" :class="[lvl, { off: open && !show[lvl], zero: !counts[lvl] }]"
-              :aria-pressed="open ? show[lvl] : undefined" :title="`${{ error: t('errors'), warning: t('warnings'), info: t('notes') }[lvl]}: ${counts[lvl]}`"
+              :aria-pressed="open ? show[lvl] : undefined" :title="`${LEVEL_NAMES[lvl]}: ${counts[lvl]}`"
               @click="level(lvl)">
         <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICONS[lvl]" /></svg>
+        <span v-if="open" class="diag-count-name">{{ LEVEL_NAMES[lvl] }}</span>
         <b>{{ counts[lvl] }}</b>
-        <span v-if="open" class="diag-count-name">{{ { error: t("errors"), warning: t("warnings"), info: t("notes") }[lvl] }}</span>
       </button>
       <span v-if="draft" class="badge warning">{{ t("YAML text not applied") }}</span>
       <span v-if="!problems" class="diag-valid">
@@ -92,8 +93,8 @@ function go(d: Diagnostic) {
         <svg class="i lvl" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICONS[d.level]" /></svg>
         <span class="mono loc">{{ d.line ? t("line {line}", { line: d.line }) : "" }}</span>
         <span class="mono code">{{ d.code }}</span>
-        <span class="msg">{{ d.message }}</span>
-        <span class="mono path muted" :title="d.path">{{ d.path }}</span>
+        <button type="button" class="node-link msg">{{ d.message }}</button>
+        <span class="mono path muted" :title="d.path"><bdi>{{ d.path }}</bdi></span>
       </li>
       <li v-if="!items.length" class="muted empty">{{ t("No messages at the selected levels.") }}</li>
     </ul>

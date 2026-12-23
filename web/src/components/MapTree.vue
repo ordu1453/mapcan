@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Tree "document → history; bus → device → frame → signal → flag" with search by name, ID and description.
 import { computed, nextTick, ref, watch } from "vue";
-import { pathKey, type TreeNode } from "../model";
+import { pathKey, searchTree } from "../model";
 import { store, tree } from "../store";
 import TreeItem from "./TreeItem.vue";
 import { t } from "../i18n";
@@ -9,26 +9,11 @@ import { t } from "../i18n";
 const query = ref("");
 const expanded = ref(new Set<string>(["document", "buses/0"]));
 
-const q = computed(() => query.value.trim().toLowerCase());
+/** What the search finds; null without a query. */
+const found = computed(() => searchTree(tree.value, query.value));
 
-/** Nodes visible with the filter: the matching ones and their ancestors. */
-const visible = computed<Set<string> | null>(() => {
-  if (!q.value) return null;
-  const terms = q.value.split(/\s+/);
-  const out = new Set<string>();
-  const walk = (n: TreeNode, chain: TreeNode[]): void => {
-    if (terms.every((t) => n.search.includes(t) || (t.startsWith("0x") && n.sub.toLowerCase() === t))) {
-      out.add(n.key);
-      chain.forEach((c) => out.add(c.key));
-    }
-    n.children.forEach((c) => walk(c, [...chain, n]));
-  };
-  tree.value.forEach((n) => walk(n, []));
-  return out;
-});
-
-const roots = computed(() => (visible.value ? tree.value.filter((n) => visible.value!.has(n.key)) : tree.value));
-const count = computed(() => (visible.value ? visible.value.size : null));
+const roots = computed(() => (found.value ? tree.value.filter((n) => found.value!.visible.has(n.key)) : tree.value));
+const count = computed(() => (found.value ? found.value.matched.size : null));
 
 function toggle(key: string) {
   const s = new Set(expanded.value);
@@ -63,11 +48,10 @@ watch(
   <aside class="tree-panel">
     <div class="tree-search">
       <input v-model="query" type="search" :placeholder="t('Search: name, 0x196, description…')" />
-      <span v-if="count !== null" class="muted">{{ count ? t("{n} found", { n: count }) : t("no matches") }}</span>
+      <span v-if="count !== null" class="muted" role="status">{{ count ? t("{n} found", { n: count }) : t("no matches") }}</span>
     </div>
     <ul class="tree">
-      <TreeItem v-for="n in roots" :key="n.key" :node="n" :depth="0" :expanded="expanded" :visible="visible"
-                :query="q" @toggle="toggle" />
+      <TreeItem v-for="n in roots" :key="n.key" :node="n" :depth="0" :expanded="expanded" :found="found" @toggle="toggle" />
     </ul>
   </aside>
 </template>
