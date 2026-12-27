@@ -161,8 +161,7 @@ questions.
 
 Each step is a pull request of its own with screenshots before and after, in both themes.
 
-1. **Safety net.** Screenshot comparison in the Playwright tests for the start screen, a bus, a device, a frame, a
-   signal and the open menus.
+1. **Safety net.** Screenshot comparison of the main screens ([web/visual](web/visual)), before anything changes.
 2. **Tokens.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects new ones.
 3. **Top bar.**
 4. **Tree.**
@@ -173,7 +172,8 @@ Each step is a pull request of its own with screenshots before and after, in bot
 
 - Only tokens: no new colours, sizes or radii.
 - Works with the keyboard, and the focus is visible.
-- Checked in both themes, in English and Russian (Russian labels are longer), and at 1000, 1280 and 1920 px.
+- Checked in both themes and at 1000, 1280 and 1920 px.
 - A main action is not hidden, moved or left without its label.
-- `npm run e2e` passes, including the accessibility check.
+- `npm run e2e` passes, including the accessibility check, and `npm run visual` shows only the changes that were
+  meant.
 - [docs/web.md](docs/web.md) and the screenshots match.

@@ -9,6 +9,8 @@
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test",
+    "visual": "playwright test -c playwright.visual.config.ts",
+    "visual:update": "playwright test -c playwright.visual.config.ts --update-snapshots=all",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {

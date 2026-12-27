@@ -48,4 +48,7 @@ examples_ui/
 # Browser tests of the web editor
 web/test-results/
 web/playwright-report/
+# Pictures of the screenshot comparison: only those of the CI (Linux) are committed
+web/visual/baseline/*
+!web/visual/baseline/linux/
 node_modules

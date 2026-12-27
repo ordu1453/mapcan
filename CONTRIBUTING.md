@@ -57,6 +57,7 @@ Run the tests of what you changed; CI runs all of them on every push and pull re
 | Web UI: types, build, unit tests | `cd web && npm run build && npm test` |
 | Shared forms: types, unit tests | `npm run typecheck -w @mapcan/forms && npm test -w @mapcan/forms` |
 | Web UI in a browser: user flows and the accessibility check (`web/e2e`) | `cd web && npx playwright install chromium && npm run e2e` (or `PLAYWRIGHT_CHANNEL=msedge` / `chrome` with an installed browser) |
+| Web UI: how the main screens look (`web/visual`) | `cd web && npm run visual`, see [Screenshot comparison](#screenshot-comparison) |
 | VS Code extension: types, integration tests in a real VS Code | `cd vscode && npm run typecheck && npm test` |
 | All npm workspaces: types, builds, unit and integration tests | `npm run typecheck`, `npm run build`, `npm test` at the root |
 
@@ -71,6 +72,19 @@ Generated files that are committed, and that CI checks are up to date:
 
 The tests compile the generated C code with `gcc` (and `arm-none-eabi-gcc` if installed) and compare
 `pack`/`unpack` byte for byte with the Python module and cantools for every example.
+
+## Screenshot comparison
+
+`web/visual` takes pictures of the main screens of the web editor in both themes and compares them with the
+expected ones, so that a change of the look is seen in the pull request. Text is drawn differently on each system:
+the repository holds the pictures of the CI (Linux), and on Windows or macOS you compare with local ones.
+
+1. Before your change: `cd web && npm run visual:update` takes the local pictures.
+2. After it (and `npm run build`): `npm run visual` lists what differs. The expected picture, the new one and the
+   difference are in `web/test-results/visual`.
+3. If the look changed, the `web` job of the CI fails and attaches the new pictures. If the change is intended, look at
+   them and commit them with it, from the root of the repository (the run ID is in the address of the run):
+   `gh run download <run ID> -n visual-linux -D web/visual/baseline/linux`
 
 ## Screenshots
 
