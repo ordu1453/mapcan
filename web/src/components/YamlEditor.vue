@@ -139,8 +139,8 @@ function acceptHint(i: number) {
 const hintStyle = computed(() => {
   const h = hint.value;
   if (!h) return {};
-  const left = 10 + h.col * charWidth.value - scrollLeft.value;
-  const top = 6 + (h.line + 1) * LINE - scrollTop.value;
+  const left = 8 + h.col * charWidth.value - scrollLeft.value;
+  const top = 8 + (h.line + 1) * LINE - scrollTop.value;
   const height = box.value?.clientHeight ?? 0;
   return top + 230 > height && top - LINE > 230
     ? { left: left + "px", bottom: height - (top - LINE) + "px" }
@@ -336,7 +336,7 @@ function onKey(e: KeyboardEvent) {
       </div>
       <div ref="box" class="yaml-code">
         <!-- Highlighting is layers under the transparent text of the textarea; scrolling is synchronized. -->
-        <div v-if="range" class="yaml-node" :style="{ top: 6 + (range.first - 1) * LINE - scrollTop + 'px',
+        <div v-if="range" class="yaml-node" :style="{ top: 8 + (range.first - 1) * LINE - scrollTop + 'px',
              height: (range.last - range.first + 1) * LINE + 'px' }" />
         <pre ref="code" class="yaml-hl mono" aria-hidden="true" :style="{ lineHeight: LINE + 'px' }"><code v-html="html" /></pre>
         <textarea ref="ta" v-model="text" class="mono" spellcheck="false" :aria-label="t('YAML text')" :readonly="store.state?.readonly"

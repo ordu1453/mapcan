@@ -4,6 +4,7 @@ import { installDeleteShortcut } from "./edit";
 import { installFocusTracking } from "./nav";
 import { t } from "./i18n";
 import { installShortcuts, startEvents } from "./store";
+import "./tokens.css";
 import "./style.css";
 
 // Settings saved before canmap was renamed to mapcan: theme, PDF template etc.

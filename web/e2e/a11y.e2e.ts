@@ -5,7 +5,6 @@ import type { Page } from "@playwright/test";
 import { expect, openEditor, test } from "./fixtures";
 
 const KNOWN = new Set([
-  "color-contrast",                 // muted texts and the colors of the bit layout
   "page-has-heading-one",
   "region",                         // the validation panel is outside the landmarks
   "landmark-no-duplicate-banner",   // the header of a dialog
@@ -13,7 +12,8 @@ const KNOWN = new Set([
 ]);
 
 async function check(page: Page, screen: string): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  // Contrast: a logo has no requirement, and the bar under the name of a flag is a pseudo-element, which axe does not see
+  const { violations } = await new AxeBuilder({ page }).exclude(".brandmark").exclude(".bg-label.on-pill").analyze();
   const found = violations.filter((v) => !KNOWN.has(v.id))
     .map((v) => `${screen}: ${v.id} (${v.impact}) ${v.help}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
   expect(found).toEqual([]);

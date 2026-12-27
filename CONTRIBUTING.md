@@ -54,7 +54,7 @@ Run the tests of what you changed; CI runs all of them on every push and pull re
 |---|---|
 | Python: format, validation, exports, code generation, LSP, web API | `uv run pytest` |
 | Lint | `uv run ruff check src tests` |
-| Web UI: types, build, unit tests | `cd web && npm run build && npm test` |
+| Web UI: types, build, unit tests, styles that use the design tokens ([DESIGN.md](DESIGN.md)) | `cd web && npm run build && npm test && npm run lint` |
 | Shared forms: types, unit tests | `npm run typecheck -w @mapcan/forms && npm test -w @mapcan/forms` |
 | Web UI in a browser: user flows and the accessibility check (`web/e2e`) | `cd web && npx playwright install chromium && npm run e2e` (or `PLAYWRIGHT_CHANNEL=msedge` / `chrome` with an installed browser) |
 | Web UI: how the main screens look (`web/visual`) | `cd web && npm run visual`, see [Screenshot comparison](#screenshot-comparison) |

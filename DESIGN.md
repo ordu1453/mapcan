@@ -1,7 +1,7 @@
 # Design
 
-**Status: draft.** The principles and tokens below are a proposal; nothing in the editor follows them yet.
-[Open decisions](#open-decisions) lists what has to be agreed first.
+**Status: in progress.** The editor uses the tokens below; the main parts are still those of 0.27.7 and change step by
+step ([Order of work](#order-of-work)). [Open decisions](#open-decisions) lists what has to be agreed first.
 
 This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
 checked against a rule and not against taste. How the code is organized is in [ARCHITECTURE.md](ARCHITECTURE.md);
@@ -42,8 +42,8 @@ spacing, type sizes and component guidance. When this page says nothing about a 
 
 ## Tokens
 
-Token values live in one place, `:root` in [web/src/style.css](web/src/style.css). The light theme is Carbon's
-Gray 10, the dark one Gray 100. The names of our variables stay, so the first step changes values only.
+Token values live in one place, [web/src/tokens.css](web/src/tokens.css). The light theme is Carbon's Gray 10, the
+dark one Gray 100. `npm run lint` in `web/` rejects colours, text sizes, radii and gaps outside the tokens.
 
 ### Colour
 
@@ -57,6 +57,7 @@ Gray 10, the dark one Gray 100. The names of our variables stay, so the first st
 | `--line` | dividers | `border-subtle` | `#e0e0e0` | `#393939` |
 | `--line-strong` | edges of fields and buttons | `border-strong-01` | `#8d8d8d` | `#6f6f6f` |
 | `--accent` | main action, links, selection edge | `link-primary` | `#0f62fe` | `#78a9ff` |
+| `--accent-hover` | main action under the pointer | `link-primary-hover` | `#0043ce` | `#a6c8ff` |
 | `--accent-fg` | text on the accent | white / Gray 100 | `#ffffff` | `#161616` |
 | `--accent-soft` | selected row | `highlight` | `#d0e2ff` | `#001d6c` |
 | `--error` | errors | Red 60 / Red 40 | `#da1e28` | `#ff8389` |
@@ -77,10 +78,10 @@ Gray 10, the dark one Gray 100. The names of our variables stay, so the first st
 
 | What | Values |
 |---|---|
-| Gaps and padding | 2, 4, 8, 12, 16, 24, 32 px |
+| Gaps and padding | 2, 4, 8, 12, 16, 24, 32, 40, 48 px |
 | Height of a tree row | 24 px |
 | Height of buttons, fields, menu rows | 32 px |
-| Height of small buttons inside tables and cards | 24 px |
+| Height of controls inside tables, groups of buttons and card headings | 24 px |
 | Corner radius | 0 inside the bit layout and tables, 4 px for everything else; round only for avatars and dots |
 | Shadow | menus, dialogs and tooltips only |
 
@@ -88,13 +89,16 @@ Gray 10, the dark one Gray 100. The names of our variables stay, so the first st
 
 System fonts, no download: `Segoe UI` or the system's font for text, `Cascadia Mono` or `Consolas` for data.
 
-| Use | Size / line height | Weight |
+| Use | Size | Weight |
 |---|---|---|
-| Page heading | 20 / 28 px | 600 |
-| Card heading | 14 / 18 px | 600 |
-| Text, fields, tree, tables | 14 / 18 px | 400 |
-| Labels, hints, table headers, secondary data | 12 / 16 px | 400 |
+| Page heading | 20 px | 600 |
+| Dialog heading | 16 px | 600 |
+| Card heading | 14 px | 600 |
+| Text, fields, tree, tables | 14 px | 400 |
+| Labels, hints, secondary data | 12 px | 400 |
+| Table headers | 12 px | 600 |
 
+- The line height is 1.29, as in Carbon's compact text: 18 px at 14 px.
 - Nothing is smaller than 12 px.
 - Monospace is for what is compared or copied: identifiers, CAN IDs, bits, file names, YAML.
 
@@ -151,9 +155,8 @@ Order: logo, File, file name and state, Editor / YAML; then undo, redo, Git, Exp
 | Transmits / Receives groups in the tree | One flat list: transmitted frames first, then received ones, told apart by the arrow | Groups may help on devices with dozens of frames |
 | Place of the frame's form | Under the layout at every width | Beside the layout it needs no scrolling on a wide screen |
 | Ribbon view of the layout | Remove, unless someone uses it | It may be better for 64-byte CAN FD frames |
-| Accent colour | Carbon's blue `#0f62fe` | The present dark blue `#1f4e79` is closer to the logo and calmer |
 
-The first three are best settled by a test: three to five engineers do the same tasks in 0.26.1 and 0.27.7 (add a
+They are best settled by a test: three to five engineers do the same tasks in 0.26.1 and 0.27.7 (add a
 signal, move it, change a receiver, find a frame by its ID, export a DBC). Note the time, the wrong clicks and the
 questions.
 
@@ -161,8 +164,10 @@ questions.
 
 Each step is a pull request of its own with screenshots before and after, in both themes.
 
-1. **Safety net.** Screenshot comparison of the main screens ([web/visual](web/visual)), before anything changes.
-2. **Tokens.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects new ones.
+1. **Safety net** (done)**.** Screenshot comparison of the main screens ([web/visual](web/visual)), before anything
+   changes.
+2. **Tokens** (done)**.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects
+   new ones.
 3. **Top bar.**
 4. **Tree.**
 5. **Page of a frame.**

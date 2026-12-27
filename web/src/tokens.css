@@ -1,0 +1,73 @@
+/* The design tokens of the web editor: the only place with colours, text sizes and the corner radius (DESIGN.md).
+   Light is Carbon's Gray 10 theme, dark is Gray 100 (https://carbondesignsystem.com, Apache-2.0). */
+:root {
+  /* text: Carbon's label-01, body-compact-01, heading-compact-02, heading-03 */
+  --text-s: 12px;
+  --text-m: 14px;
+  --text-l: 16px;
+  --text-xl: 20px;
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
+  --radius: 4px;
+
+  --bg: #f4f4f4;
+  --panel: #ffffff;
+  --fg: #161616;
+  --muted: #525252;
+  --line: #e0e0e0;
+  --line-strong: #8d8d8d;
+  --hover: #e8e8e8;
+  --accent: #0f62fe;
+  --accent-hover: #0043ce;
+  --accent-fg: #ffffff;
+  --accent-soft: #d0e2ff;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --error: #da1e28;
+  --error-soft: #fff1f1;
+  --warning: #8e6a00;
+  --warning-soft: #fcf4d6;
+  --info: #0043ce;
+  --info-soft: #edf5ff;
+  --ok: #198038;
+  --grid-empty: #e8e8e8;
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  --overlay: rgba(0, 0, 0, 0.6);
+  --y-key: #0043ce;
+  --y-str: #198038;
+  --y-num: #ba4e00;
+  --y-tag: #8a3ffc;
+
+  /* the same in both themes: signal colours are light, and a document is a sheet of paper */
+  --on-signal: #161616;
+  --on-signal-error: #a2191f;     /* the hatching of overlapping bits */
+  --paper: #ffffff;
+
+  /* the logo: blue background, white "m", amber "c" (darker on a light background, for contrast) */
+  --brand-map: #1e40af;
+  --brand-can: #d97706;
+  color-scheme: light;
+}
+
+/* The dark theme, twice: chosen in the profile menu, and by the system's setting. Keep the two alike */
+:root[data-theme="dark"] {
+  --bg: #161616; --panel: #262626; --fg: #f4f4f4; --muted: #c6c6c6; --line: #393939; --line-strong: #6f6f6f;
+  --hover: #333333; --accent: #78a9ff; --accent-hover: #a6c8ff; --accent-fg: #161616; --accent-soft: #001d6c;
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%23161616' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --error: #ff8389; --error-soft: #2d0709; --warning: #f1c21b; --warning-soft: #1c1500;
+  --info: #78a9ff; --info-soft: #001141; --ok: #42be65; --grid-empty: #393939; --shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+  --y-key: #78a9ff; --y-str: #42be65; --y-num: #ff832b; --y-tag: #be95ff;
+  --brand-map: #ffffff; --brand-can: #fbbf24;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161616; --panel: #262626; --fg: #f4f4f4; --muted: #c6c6c6; --line: #393939; --line-strong: #6f6f6f;
+    --hover: #333333; --accent: #78a9ff; --accent-hover: #a6c8ff; --accent-fg: #161616; --accent-soft: #001d6c;
+    --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 4.8' fill='none' stroke='%23161616' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --error: #ff8389; --error-soft: #2d0709; --warning: #f1c21b; --warning-soft: #1c1500;
+    --info: #78a9ff; --info-soft: #001141; --ok: #42be65; --grid-empty: #393939; --shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+    --y-key: #78a9ff; --y-str: #42be65; --y-num: #ff832b; --y-tag: #be95ff;
+    --brand-map: #ffffff; --brand-can: #fbbf24;
+    color-scheme: dark;
+  }
+}
