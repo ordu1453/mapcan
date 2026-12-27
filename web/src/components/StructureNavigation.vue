@@ -36,7 +36,8 @@ async function remove(n: string) {
   if (readonly.value || locked(n)) return;
   const path = n === "objects" ? [...props.owner, "objects_enabled"] : [...props.owner, "structures", n, "enabled"];
   const ops: Op[] = [{ op: "set", path, value: false }];
-  if (await actions.apply(n === "objects" ? withSdo(viewData.value, props.owner.slice(0, 2), ops) : ops) && props.active === n) emit("select", "");
+  const busPath = props.owner.slice(0, 2);
+  if (await actions.apply(n === "objects" ? (d) => withSdo(d, busPath, ops) : ops) && props.active === n) emit("select", "");
 }
 async function add() {
   const n = name.value.trim();
@@ -47,7 +48,8 @@ async function add() {
   const value = { kind: TEMPLATES[n]?.kind ?? kind.value, values: {}, ...existing, enabled: true };
   const op = n === "objects" ? { op: "set" as const, path: [...props.owner, "objects_enabled"], value: true }
     : { op: "set" as const, path: [...props.owner, "structures", n], value };
-  if (await actions.apply(n === "objects" ? withSdo(viewData.value, props.owner.slice(0, 2), [op]) : [op])) { adding.value = false; name.value = ""; emit("select", n); }
+  const busPath = props.owner.slice(0, 2);
+  if (await actions.apply(n === "objects" ? (d) => withSdo(d, busPath, [op]) : [op])) { adding.value = false; name.value = ""; emit("select", n); }
 }
 </script>
 
