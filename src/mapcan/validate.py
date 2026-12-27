@@ -373,7 +373,8 @@ def _check_bus(ctx: _Ctx, bus) -> None:
         else:
             ids[key] = frame
         if frame.can_id > 0x7FF and not frame.extended:
-            ctx.emit("can-id-range", _("CAN ID {can_id:#x} > 0x7FF", can_id=frame.can_id), p + ("id",))
+            ctx.emit("can-id-range", _("CAN ID {can_id:#x} does not fit in 11 bits: enter 0x7FF or less, or set "
+                                       "extended: true (29-bit ID)", can_id=frame.can_id), p + ("id",))
     _check_spn(ctx, bus)
     _check_od(ctx, bus)
     _check_dictionary(ctx, bus)
@@ -922,11 +923,12 @@ def _check_signals(ctx: _Ctx, frame: Frame) -> None:
         _check_flags(ctx, s)
 
         if s.factor == 0:
-            ctx.emit("zero-factor", "factor = 0", sp + ("factor",))
+            ctx.emit("zero-factor", _("factor cannot be 0: enter a nonzero scale, such as 1 or 0.01"), sp + ("factor",))
         elif s.encoding == "number" and not s.is_float:
             phys = sorted((lo * s.factor + s.offset, hi * s.factor + s.offset))
             if s.min is not None and s.max is not None and s.min > s.max:
-                ctx.emit("min-max", _("min {min} > max {max}", min=s.min, max=s.max), sp + ("min",))
+                ctx.emit("min-max", _("min {min:g} is greater than max {max:g}: lower min or raise max",
+                                      min=s.min, max=s.max), sp + ("min",))
             for k in ("min", "max"):
                 val = getattr(s, k)
                 if val is not None and not phys[0] - 1e-9 <= val <= phys[1] + 1e-9:
@@ -987,7 +989,11 @@ def _check_signals(ctx: _Ctx, frame: Frame) -> None:
                                             value=s.initial, raw=raw, lo=raw_lo, hi=raw_hi),
                          sp + ("initial",))
             elif (s.min is not None and s.initial < s.min) or (s.max is not None and s.initial > s.max):
-                ctx.emit("initial-range", _("initial = {value:g} outside min/max", value=s.initial), sp + ("initial",))
+                msg = (_("initial = {value:g} is less than min: enter {limit:g} or more", value=s.initial, limit=s.min)
+                       if s.min is not None and s.initial < s.min
+                       else _("initial = {value:g} is greater than max: enter {limit:g} or less",
+                              value=s.initial, limit=s.max))
+                ctx.emit("initial-range", msg, sp + ("initial",))
 
         if s.description is None and not s._path[-1:] == ("sdo",):
             ctx.emit("missing-description", _("signal {name!r} has no description", name=s.name), sp + ("description",))

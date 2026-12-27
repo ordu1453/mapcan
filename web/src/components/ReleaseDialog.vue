@@ -70,7 +70,7 @@ async function submit() {
         <label class="field wide">
           <span class="field-label">
             {{ t("Changes (one per line)") }}
-            <span v-if="draft.base" class="muted">· {{ t("since {base}", { base: draft.base }) }}</span>
+            <span v-if="draft.base" class="muted">{{ t("since {base}", { base: draft.base }) }}</span>
           </span>
           <textarea v-model="changes" rows="8" :readonly="draft.recorded" />
         </label>
@@ -85,10 +85,10 @@ async function submit() {
         <button class="link" @click="store.dialog = 'profile'">{{ store.meta?.user.name ? t("edit") : t("fill in profile") }}</button>
       </p>
     </template>
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button @click="emit('close')">{{ t("Cancel") }}</button>
       <button class="primary" :disabled="!canSubmit" @click="submit">{{ t("Release") }}</button>
-    </div>
+    </template>
   </Modal>
 </template>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import math
 from collections import OrderedDict
 from collections.abc import Callable
@@ -43,6 +44,10 @@ ATTRIBUTE_DEFINITION_SPN = DbcAttributeDefinition(name="SPN", default_value=0, k
                                                   minimum=0, maximum=0x7FFFF)
 
 
+# cantools 45 added Signal.spn
+_SIGNAL_HAS_SPN = "spn" in inspect.signature(DbcSignal.__init__).parameters
+
+
 def _comment(*parts: str) -> str | None:
     return "\n".join(p for p in parts if p) or None
 
@@ -51,6 +56,9 @@ def _signal(name: str, s: Signal, start: int, length: int, lang: str, comment: s
             choices=None, mux_signal: str | None = None) -> DbcSignal:
     be = s.byte_order == "big_endian"
     dbc_start = B.msb_position(start, length, True) if be else start
+    # cantools 45 and newer write the SPN from the signal's own field and drop the attribute; older ones read the
+    # attribute. Both are given, each version takes its own.
+    extra = {"spn": s.spn} if _SIGNAL_HAS_SPN else {}
     return DbcSignal(
         name=name,
         start=dbc_start,
@@ -71,6 +79,7 @@ def _signal(name: str, s: Signal, start: int, length: int, lang: str, comment: s
         multiplexer_signal=mux_signal if s.mux is not None else None,
         dbc_specifics=DbcSpecifics(attributes=OrderedDict(SPN=DbcAttribute(
             value=s.spn, definition=ATTRIBUTE_DEFINITION_SPN))) if s.spn is not None else None,
+        **extra,
     )
 
 

@@ -22,7 +22,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from . import __version__
+from . import __version__, updates
 from .i18n import _
 from .userconfig import config_dir
 
@@ -228,6 +228,13 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
     webview = _webview() if window else None
     win = None
     minimized = False
+    quitting = False       # the editor is closing itself to update: no questions
+
+    def on_quit() -> None:
+        nonlocal quitting
+        quitting = True
+        if win is not None:
+            win.destroy()
 
     def on_activate() -> None:
         if win is not None:
@@ -252,7 +259,7 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
 
     app = create_app(session, cwd=cwd.resolve(), readonly=readonly, check_updates=check_updates,
                      instance_token=token if single_instance else None, on_activate=on_activate,
-                     allowed_hosts=LOCAL_HOSTS, mode="app")
+                     on_quit=on_quit if webview is not None else None, allowed_hosts=LOCAL_HOSTS, mode="app")
     server = ServerThread(app, host, port)
     try:
         server.start()
@@ -268,7 +275,7 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
 
             def on_closing() -> bool:
                 s = wsp.session
-                if s is None or not s.dirty:
+                if quitting or s is None or not s.dirty:
                     return True
                 answer = _ask_save(_("“{name}” has unsaved changes.\n\nSave before closing?", name=s.path.name))
                 if answer is None:
@@ -312,6 +319,7 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
         if single_instance:
             _remove_instance(token)
         server.stop()
+        updates.UPDATER.launch_pending()      # the update the user asked for, now that nothing is running
     return 0
 
 

@@ -30,15 +30,15 @@ function enter(): void {
     <p class="ask-message">{{ store.ask.message }}</p>
     <input v-if="store.ask.input !== undefined" ref="field" v-model="store.ask.input" class="ask-input mono"
            :aria-label="store.ask.title" @keydown.enter.prevent="enter" />
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button v-for="b in store.ask.buttons" :key="b.value" ref="first"
               :class="b.kind" @click="answerAsk(b.value)">{{ b.label }}</button>
-    </div>
+    </template>
   </Modal>
 </template>
 
 <style scoped>
-.ask-message { white-space: pre-line; margin: 0 0 16px; max-width: 480px; }
-.ask-input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 16px; }
+.ask-message { white-space: pre-line; margin: 0; max-width: 480px; }
+.ask-input { display: block; width: 100%; box-sizing: border-box; margin: 0; }
 </style>

@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const park = (page) => page.mouse.move(SIZE.width - 5, SIZE.height / 2);
 
 async function openFrame(page) {
-  await page.getByText("PMP · Pump").click();
+  await page.getByText("Pump", { exact: true }).click();
   await page.getByText("pump_state").first().click();
   await sleep(800);
   await park(page);
@@ -144,6 +144,8 @@ async function demoShot(browser, theme) {
     await page.getByText("Validation").first().waitFor();
     await openFrame(page);
     const shot = async (ms) => {
+      // A drag and a triple click leave a selected text behind (the "Not saved" of the top bar): none in the frames
+      await page.evaluate(() => getSelection()?.removeAllRanges());
       const file = join(dir, `frame-${String(frames.length).padStart(3, "0")}.png`);
       await page.screenshot({ path: file });
       frames.push([file, ms]);
@@ -202,7 +204,7 @@ async function demoShot(browser, theme) {
     await sleep(700);
     await shot(1200);
     // The documents and the code from the same file
-    const exp = page.getByRole("button", { name: "Export ▾" });
+    const exp = page.getByRole("button", { name: "Export", exact: true });
     const eb = await exp.boundingBox();
     await glide(eb.x + eb.width / 2, eb.y + eb.height / 2);
     await exp.click();

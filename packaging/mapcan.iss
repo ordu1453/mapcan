@@ -96,8 +96,17 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; Val
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
+; An update started from the editor (mapcan.updates passes /restart=1): open the new version when done.
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RestartAfterUpdate
 
 [Code]
+{ The editor updates itself with /SILENT /CLOSEAPPLICATIONS /restart=1 and expects to be started again. }
+
+function RestartAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:restart|0}') = '1';
+end;
+
 { PATH: the user's (HKCU) when installing for oneself, the system one (HKLM) for all users. }
 
 function PathRoot: Integer;

@@ -157,6 +157,15 @@ export interface UpdateInfo {
   newer: boolean;
   url: string;
   installer: string | null;
+  size: number | null;                          // bytes of the installer
+  notes: string[];                              // bullet points of the release notes (plain text)
+  /** installer: the Windows installer can update itself; command: updated in a terminal; manual: replaced by hand */
+  kind: "installer" | "command" | "manual";
+  command: string | null;
+  can_apply: boolean;                           // the app window can close itself and start the installer
+  state: "idle" | "downloading" | "ready" | "error";
+  progress: number;                             // 0..1 while downloading
+  error: "network" | "checksum" | "no-checksum" | "disk" | null;
 }
 
 export interface FsEntry {

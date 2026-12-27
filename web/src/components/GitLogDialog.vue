@@ -51,9 +51,9 @@ async function open(rev: string) {
         </tbody>
       </table>
     </template>
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button @click="emit('close')">{{ t("Close") }}</button>
-    </div>
+    </template>
   </Modal>
 </template>

@@ -53,7 +53,9 @@ export const store = reactive({
   // Delete does nothing there: the frame is deleted at the device it is described at
   selectedSender: null as string | null,
   renameRequest: null as Path | null,          // node whose title edit opens right away in the tree
-  update: null as UpdateInfo | null,           // available new version (the banner at the top)
+  update: null as UpdateInfo | null,           // available new version (the chip in the top bar)
+  updateAsk: false,                            // asking what to do with unsaved changes before the restart
+  updateRestarting: false,                     // the installer is about to start: the window closes by itself
   git: null as GitStatus | null,               // git state of the map file (the Git menu)
   gitFetching: false,                          // git fetch is running (checking what is new on the server)
   gitFetchError: "",                           // error of the last fetch
@@ -228,6 +230,39 @@ async function switchFile(fn: (force: boolean) => Promise<SessionResult>, okText
 /** The edit on its way to the server: the next one waits for it (see actions.apply). */
 let applying: Promise<boolean> = Promise.resolve(true);
 
+// ---- updates: the check, the background download and the restart (the chip in TopBar.vue)
+const UPDATE_SKIPPED = "mapcan-update-dismissed";    // the version the user chose to skip
+const UPDATE_SEEN = "mapcan-update-seen";            // the version whose popover has already opened by itself
+function storageGet(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";                                       // storage is not available
+  }
+}
+function storageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* storage is not available: the choice is just not kept */
+  }
+}
+let updatePoll: number | undefined;
+function pollUpdate(): void {
+  window.clearInterval(updatePoll);
+  updatePoll = window.setInterval(async () => {
+    try {
+      const u = await api.update();
+      if (u.newer) store.update = u;
+      if (u.state !== "downloading") window.clearInterval(updatePoll);
+    } catch {
+      /* the server is busy or gone: try again on the next tick */
+    }
+  }, 700);
+}
+/** Bumped when the chip's popover is to open by itself (the first time a new version is seen). */
+export const updatePopover = reactive({ open: false });
+
 export const actions = {
   load: async () => {
     try {
@@ -245,6 +280,58 @@ export const actions = {
   },
   refreshMeta: async () => {
     store.meta = await api.meta();
+  },
+  /** Ask whether there is a newer version; the chip appears, and its popover opens once per version. */
+  checkUpdate: async () => {
+    try {
+      const u = await api.update();
+      if (!u.newer || !u.latest || u.latest === storageGet(UPDATE_SKIPPED)) return;
+      store.update = u;
+      if (u.state === "downloading") pollUpdate();
+      if (storageGet(UPDATE_SEEN) !== u.latest) {
+        storageSet(UPDATE_SEEN, u.latest);
+        updatePopover.open = true;
+      }
+    } catch {
+      /* the update check does not matter for the work */
+    }
+  },
+  /** The chip is dismissed until the next version. */
+  skipUpdate: () => {
+    if (store.update?.latest) storageSet(UPDATE_SKIPPED, store.update.latest);
+    store.update = null;
+    store.updateAsk = false;
+  },
+  startUpdate: async () => {
+    try {
+      store.update = await api.updateDownload();
+      pollUpdate();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
+  },
+  cancelUpdate: async () => {
+    window.clearInterval(updatePoll);
+    try {
+      store.update = await api.updateCancel();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
+  },
+  /** Restart into the downloaded version. `save`: true saves the map first, false drops its unsaved changes,
+   * null: nothing is unsaved. The window closes by itself and the installer starts when it is closed. */
+  applyUpdate: async (save: boolean | null) => {
+    if (save) {
+      await actions.save();
+      if (store.state?.dirty || yamlLocal.value) return;   // not saved (a conflict, an error): do not restart
+    }
+    try {
+      await api.updateApply();
+      store.updateAsk = false;
+      store.updateRestarting = true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e));
+    }
   },
   openFile: (path: string) => switchFile((force) => api.open(path, force)),
   newFile: (path: string, template: string, title: string, language: string, overwrite = false) =>

@@ -86,8 +86,8 @@ def test_check_unwritable_cache(monkeypatch):
     (config_dir() / "update.json").parent.mkdir(parents=True, exist_ok=True)
     (config_dir() / "update.json").write_text("{}", encoding="utf-8")
     # The cache cannot be written (its folder is a file): the answer is still given; an empty tag is no version
-    assert updates.check() == {"current": __version__, "latest": None, "newer": False,
-                               "url": updates.RELEASES_URL, "installer": None}
+    assert updates.check() == {**updates.empty(), "current": __version__}
+    assert updates.check()["latest"] is None
 
 
 def test_fetch(monkeypatch):
@@ -103,8 +103,9 @@ def test_fetch(monkeypatch):
 
     monkeypatch.setattr(updates.urllib.request, "urlopen", urlopen)
     assert updates._fetch(2.0) == {"latest": "1.4.0", "url": "https://github.com/x/releases/tag/v1.4.0",
-                                   "installer": "https://a/setup"}
+                                   "installer": "https://a/setup", "size": None, "sums": None, "notes": []}
     assert seen == {"url": updates.API_URL, "agent": f"mapcan/{__version__}", "timeout": 2.0}
 
     monkeypatch.setattr(updates.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(b"{}"))
-    assert updates._fetch(2.0) == {"latest": "", "url": updates.RELEASES_URL, "installer": None}
+    assert updates._fetch(2.0) == {"latest": "", "url": updates.RELEASES_URL, "installer": None, "size": None,
+                                   "sums": None, "notes": []}

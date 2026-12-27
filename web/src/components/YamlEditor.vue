@@ -316,7 +316,7 @@ function onKey(e: KeyboardEvent) {
       <select v-if="files.length" class="yaml-file" :value="store.yamlFile ?? ''"
               :title="t('The file of the map shown: a node selected in the tree opens its file')" @change="showFile">
         <option value="">{{ store.state?.file }}</option>
-        <option v-for="f in files" :key="f" :value="f">🔗 {{ f }}{{ store.state?.dirty_files?.includes(f) ? " •" : "" }}</option>
+        <option v-for="f in files" :key="f" :value="f">{{ f }}{{ store.state?.dirty_files?.includes(f) ? " •" : "" }}</option>
       </select>
       <span v-if="syntaxErrors.length" class="yaml-problem">
         <button class="link" :title="syntaxErrors[0].message" @click="reveal(yamlLine(syntaxErrors[0]))">

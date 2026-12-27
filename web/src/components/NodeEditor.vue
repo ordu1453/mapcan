@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { hex, rangeLabel } from "../bits";
-import { addBus, addDevice, addDeviceInFile, addFrame, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
+import Icon from "./Icon.vue";
+import SepText from "./SepText.vue";
+import { addBus, addDevice, addDeviceInFile, addFrame, addRevision, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
   renameNode, stopReceiving } from "../edit";
 import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, isRequired, optionsOf, parseInteger, ParseError,
   placeholderOf, UI_HELP, type FieldDef, type FormContext, type FormKind } from "@mapcan/forms";
 import { canonicalPath, deviceLabel, displayName, getAt, HISTORY_PATH, isCanopen, namedTable, nodeKind, OBJECTS, ownerPath, pathKey, samePath,
   startsWith, txt, type Data } from "../model";
+import { goUp, openNode } from "../nav";
 import { actions, askUser, includedPath, lang, resolvedFrames, selectedFramePath, selectedResolvedFrame, store, toast,
   viewData } from "../store";
-import type { Diagnostic, Op, Path } from "../types";
+import type { Diagnostic, Op, Path, ResolvedFrame } from "../types";
 import BitGrid from "./BitGrid.vue";
 import SdoFrame from "./SdoFrame.vue";
 import DocumentRequisites from "./DocumentRequisites.vue";
@@ -23,15 +26,11 @@ import StructureNavigation from "./StructureNavigation.vue";
 import StructuresPanel from "./StructuresPanel.vue";
 import { effectiveStructure, structureNames, structureOwner as valueOwner } from "../structures";
 import ObjectsTable from "./ObjectsTable.vue";
+import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, SDO_FUNCTIONS, sdoEnabled, withSdo } from "../od";
 import ValueTable from "./ValueTable.vue";
-import { N_, t } from "../i18n";
+import { t } from "../i18n";
 
-const KIND_LABEL: Record<string, string> = {
-  document: N_("Document"), history: "", revision: N_("History entry"), bus: N_("Bus"),
-  device: N_("Device"), objects: N_("Object dictionary"), frame: N_("Frame"), signal: N_("Signal"), flag: N_("Flag"),
-  sdo: N_("SDO exchange"), object: N_("Object"), od_entry: N_("Entry"), unknown: "",
-};
 
 const path = computed<Path>(() => store.selected);
 const kind = computed(() => nodeKind(path.value));
@@ -84,13 +83,18 @@ async function bindStructure(name: string) {
   await actions.apply(ops);
 }
 const includedFile = computed(() => includedPath(path.value));
+const fileMenu = ref(false);
+const closeFileMenu = () => { fileMenu.value = false; };
+onMounted(() => window.addEventListener("click", closeFileMenu));
+onBeforeUnmount(() => window.removeEventListener("click", closeFileMenu));
 // bus.frame.signal.flag: how dashboards, plots and logs refer to the node (docs/format.md)
 const refPath = computed(() => canonicalPath(data.value, path.value));
 
 async function copyRefPath() {
+  const text = refPath.value;
   try {
-    await navigator.clipboard.writeText(refPath.value!);
-    toast(t("Copied {path}", { path: refPath.value }), "info");
+    await navigator.clipboard.writeText(text!);
+    toast(t("Copied {path}", { path: text }), "info");
   } catch {
     toast(t("Could not copy to the clipboard"));
   }
@@ -99,7 +103,6 @@ const readonly = computed(() => !!store.state?.readonly);
 const diags = computed(() => store.state?.diagnostics ?? []);
 // A signal of a CANopen frame is a dictionary object (CiA 301): the editor calls it so (#151)
 const canopen = computed(() => path.value[0] === "buses" && isCanopen(getAt(data.value, path.value.slice(0, 2))));
-const kindLabel = computed(() => (kind.value === "signal" && canopen.value ? N_("Object") : KIND_LABEL[kind.value]));
 
 // What the form's conditions know about the node (see FormContext in packages/forms/src/spec.ts)
 const formCtx = computed<FormContext>(() => {
@@ -251,8 +254,9 @@ const ownDiags = computed(() => {
 
 const crumbs = computed(() => {
   const out: Array<{ label: string; path: Path }> = [];
-  const p = path.value;
-  for (let n = 2; n <= p.length; n++) {
+  // The path stops above the node in the heading; the object dictionary is a tab of its owner, so it shares its heading
+  const p = kind.value === "objects" ? path.value.slice(0, -1) : path.value;
+  for (let n = 2; n < p.length; n++) {
     const sub = p.slice(0, n);
     const k = nodeKind(sub);
     if (k === "unknown" || k === "document") continue;
@@ -274,6 +278,20 @@ const isSdoFrame = computed(() => canopen.value && ["sdo_rx", "sdo_tx"].includes
 // A signal of an SDO frame that mapcan lays out itself, selected in the layout or the list: shown, not edited. The
 // values of the object (bytes 1..3) are the objects of the device's dictionary, each a link to its object.
 const synthName = ref<string | null>(null);
+
+// The bit map is a grid (edited by dragging) or a ribbon (how signals cross bytes); the choice is remembered
+const LAYOUT_VIEW_KEY = "mapcan-layout-view";
+const layoutView = ref<"grid" | "ribbon">((() => {
+  try { return localStorage.getItem(LAYOUT_VIEW_KEY) === "ribbon" ? "ribbon" : "grid"; } catch { return "grid"; }
+})());
+function setLayoutView(v: "grid" | "ribbon") {
+  layoutView.value = v;
+  try { localStorage.setItem(LAYOUT_VIEW_KEY, v); } catch { /* storage may be blocked: the choice just is not kept */ }
+}
+const freeBits = computed(() => {
+  const f = rframe.value;
+  return f ? f.length * 8 - new Set(f.signals.flatMap((s) => s.occupied)).size : 0;
+});
 watch(() => pathKey(path.value), () => { synthName.value = null; });
 const synthSignal = computed(() =>
   (kind.value === "frame" && synthName.value ? rframe.value?.signals.find((s) => s.synthetic && s.name === synthName.value) ?? null : null));
@@ -397,10 +415,11 @@ function onEscape(e: KeyboardEvent) {
   if (e.key !== "Escape" || e.defaultPrevented || !["signal", "flag", "sdo", "object", "od_entry"].includes(kind.value)) return;
   if (document.querySelector(".modal-backdrop") || !root.value?.offsetParent) return;
   const target = e.target as HTMLElement | null;
-  if (target?.closest(".yaml-editor")) return;
+  // Esc in the search clears the search
+  if (target?.closest(".yaml-editor, .tree-search")) return;
   if (target?.matches("input, textarea, select")) target.blur();
   // A dictionary object goes back to its dictionary
-  void actions.select(path.value.slice(0, kind.value === "object" ? -1 : -2));
+  void goUp(path.value.slice(0, kind.value === "object" ? -1 : -2), e, true);
 }
 onMounted(() => window.addEventListener("keydown", onEscape));
 onBeforeUnmount(() => window.removeEventListener("keydown", onEscape));
@@ -518,7 +537,7 @@ const devices = computed(() => (kind.value === "bus" && Array.isArray(node.value
 /** Who sends the frame and who receives it, as links to the devices (also when it is described at its receiver). */
 const route = computed(() => {
   const f = rframe.value;
-  if (kind.value !== "frame" || !f) return null;
+  if (!["frame", "signal", "flag"].includes(kind.value) || !f) return null;
   const devs: any[] = getAt(data.value, path.value.slice(0, 2))?.devices ?? [];
   const peer = (name: string) => {
     const i = devs.findIndex((d) => d?.name === name);
@@ -526,6 +545,228 @@ const route = computed(() => {
   };
   return { sender: f.sender ? peer(f.sender) : null, receivers: f.receivers.map(peer) };
 });
+
+// ------------------------------------------------------------------ the frame workspace
+
+// A frame, a signal or a flag: the bit map is on the left and the form of the selected node is an inspector on the
+// right. A signal or a flag has a page of its own (#165): what belongs to the frame (the bus, the sender and the
+// receivers, the list of signals) stays on the frame's page. The bit map keeps its place between the two, so that a
+// signal selected with a click is dragged by the next one. An SDO frame has no form and keeps its own layout.
+const workspace = computed(() => ["frame", "signal", "flag"].includes(kind.value) && !!rframe.value && rframe.value.length > 0
+  && !!framePath.value && !isSdoFrame.value);
+/** A signal or a flag, shown on a page of its own: what it is called and the way back (a flag goes back to its signal). */
+const objectPage = computed(() => {
+  if (kind.value !== "signal" && kind.value !== "flag") return null;
+  const flag = kind.value === "flag";
+  const i = rsignal.value ? rframe.value!.signals.indexOf(rsignal.value) : -1;
+  const palette = store.state?.palette ?? [];
+  return {
+    label: flag ? t("Flag") : canopen.value ? t("Object") : t("Signal"),
+    color: i >= 0 && palette.length ? palette[i % palette.length] : null,
+    back: !flag ? t("Back to frame") : canopen.value ? t("Back to object") : t("Back to signal"),
+    parent: path.value.slice(0, -2),
+  };
+});
+const scroller = () => root.value?.closest<HTMLElement>(".content") ?? null;
+// A node selected in the bit map leaves it where it is on the screen: the next press drags what this click has selected.
+// The header and the page of a signal may be shorter than those of the frame; the difference is held as empty space.
+const held = ref({ top: 0, height: 0 });
+const release = () => { held.value = { top: 0, height: 0 }; };
+const gridTop = () => root.value?.querySelector(".bitgrid-wrap")?.getBoundingClientRect().top ?? 0;
+async function keepLayout(change: () => unknown) {
+  const y = gridTop();
+  await change();
+  await nextTick();
+  const el = scroller();
+  if (!el || !objectPage.value) return;
+  const down = gridTop() - y;
+  if (down > 0) {
+    held.value = { ...held.value, height: el.scrollTop + down + el.clientHeight };
+    await nextTick();
+  }
+  el.scrollTop += down;
+  const up = y - gridTop();
+  if (up > 0) held.value = { ...held.value, top: held.value.top + up };
+}
+watch(() => !!objectPage.value, (on) => { if (!on) release(); });
+onMounted(() => window.addEventListener("resize", release));
+onBeforeUnmount(() => window.removeEventListener("resize", release));
+// The bit map of a long frame takes several screens: links lead from it to what is below it (the form in a narrow window,
+// the list of signals) and back. A link shows only while its target is out of view; it keeps its place meanwhile, so
+// the layout does not move under the pointer.
+const layoutCard = ref<HTMLElement | null>(null);
+const listCard = ref<HTMLElement | null>(null);
+const propsCard = ref<HTMLElement | null>(null);
+const away = ref({ propsBelow: false, props: false, list: false, layout: false, back: false, over: false });
+function look() {
+  const el = scroller();
+  const card = layoutCard.value;
+  if (!el || !card || !workspace.value) return;
+  const view = el.getBoundingClientRect();
+  const layout = card.getBoundingClientRect();
+  const top = (x: Element | null | undefined) => x?.getBoundingClientRect().top ?? 0;
+  // A heading with a line or two under it counts as in view
+  const below = (x: HTMLElement | null) => !!x && top(x) > view.bottom - 80;
+  const byte = card.querySelector(".bg-cell.selected, .rb-sig.sel") ?? card.querySelector(".bitgrid-wrap");
+  const back = root.value?.querySelector(".ne-back");
+  const next = { propsBelow: top(propsCard.value) >= layout.bottom, props: below(propsCard.value), list: below(listCard.value),
+    layout: !!byte && byte.getBoundingClientRect().top < view.top, back: !!back && back.getBoundingClientRect().bottom < view.top,
+    over: layout.top < view.top };
+  if (JSON.stringify(next) !== JSON.stringify(away.value)) away.value = next;
+}
+let sizes: ResizeObserver | null = null;
+onMounted(() => {
+  scroller()?.addEventListener("scroll", look, { passive: true });
+  sizes = new ResizeObserver(look);
+  sizes.observe(scroller()!);
+  sizes.observe(root.value!);
+});
+onBeforeUnmount(() => { scroller()?.removeEventListener("scroll", look); sizes?.disconnect(); });
+watch([() => pathKey(path.value), layoutView, propsCard, listCard], () => nextTick(look));
+
+/** Go to a section of the page: to its start, with the focus on its title. */
+function jump(card: HTMLElement | null) {
+  const el = scroller();
+  if (!card || !el) return;
+  el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+  card.querySelector<HTMLElement>("[tabindex='-1']")?.focus({ preventScroll: true });
+}
+/** Back to the bit map: to the first byte of the selected signal, under the heading of the layout. */
+function jumpToLayout() {
+  const card = layoutCard.value;
+  jump(card);
+  const byte = card?.querySelector(".bg-cell.selected, .rb-sig.sel");
+  const el = scroller();
+  if (byte && el) el.scrollTop += Math.max(0, byte.getBoundingClientRect().top - el.getBoundingClientRect().top - 120);
+}
+
+// A signal picked in the list below the bit map opens at the top of its page; back in the frame, the list is where it was
+const listScroll = { frame: "", top: 0 };
+async function openFromList(p: Path, e: Event) {
+  listScroll.frame = pathKey(path.value);
+  listScroll.top = scroller()?.scrollTop ?? 0;
+  await openNode(p, e);
+  await nextTick();
+  scroller()?.scrollTo({ top: 0 });
+}
+watch(() => pathKey(path.value), async (key) => {
+  if (!listScroll.frame || key.startsWith(listScroll.frame + "/")) return;
+  const { frame, top } = listScroll;
+  listScroll.frame = "";
+  if (key !== frame) return;
+  await nextTick();
+  scroller()?.scrollTo({ top });
+});
+// A device or a bus has the same layout: the exchange or the devices on the left, the form as an inspector on the right
+const hub = computed(() => kind.value === "device" || kind.value === "bus");
+// The document: its overview (the buses, the history, the form as an inspector) and the PDF template on a tab of its own
+const docTab = ref<"overview" | "pdf">("overview");
+const docOverview = computed(() => kind.value === "document" && docTab.value === "overview");
+const docPdf = computed(() => kind.value === "document" && docTab.value === "pdf");
+const wide = computed(() => workspace.value || hub.value || docOverview.value);
+// The sections of the inspector fold only when there are several; a lone section is just the form
+const accordion = computed(() => wide.value && sections.value.length + (muxControl.value ? 1 : 0) > 1);
+const history = computed<any[]>(() => data.value?.document?.history ?? []);
+/** The capsule of the document and of its history: a few facts in one line. */
+const infoCapsule = computed<Array<{ text: string; tone?: string }> | null>(() => {
+  if (kind.value === "document") {
+    const langDef = (FORMS.document ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "language");
+    const language = langDef ? optionsOf(langDef, formCtx.value).find(([v]) => v === node.value?.language)?.[1] : "";
+    return [
+      ...(node.value?.version ? [{ text: `${t("Version")} ${node.value.version}` }] : []),
+      ...(language ? [{ text: String(language) }] : []),
+      { text: `${t("Buses")} ${buses.value.length}` },
+      { text: `${t("Frames")} ${buses.value.reduce((n: number, b: any) => n + b.frames, 0)}` },
+      { text: `${t("Entries")} ${history.value.length}`, tone: history.value.length ? "ok" : undefined },
+    ];
+  }
+  if (kind.value === "history") {
+    return [
+      { text: txt(data.value?.document?.title, lang.value) || t("Document") },
+      ...(history.value.length ? [{ text: t("Latest {version}", { version: history.value[0]?.version }), tone: "ok" }] : []),
+      { text: `${t("Entries")} ${history.value.length}` },
+    ];
+  }
+  return null;
+});
+
+/** The capsule over the heading: the bus, the sender and the receivers of the frame. */
+const capsule = computed(() => {
+  if (!workspace.value || kind.value !== "frame") return null;
+  const bp = path.value.slice(0, 2);
+  const bus = getAt(data.value, bp);
+  return { busPath: bp, bus: displayName(bus, lang.value),
+    speed: typeof bus?.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "" };
+});
+const receiversMenu = ref(false);
+watch(() => pathKey(path.value), () => { receiversMenu.value = false; });
+function closeReceivers(e: Event) {
+  if (!(e.target as HTMLElement | null)?.closest(".cap-wrap")) receiversMenu.value = false;
+}
+function onReceiversKey(e: KeyboardEvent) {
+  if (e.key === "Escape" && receiversMenu.value) { receiversMenu.value = false; e.preventDefault(); }
+}
+onMounted(() => { document.addEventListener("click", closeReceivers); window.addEventListener("keydown", onReceiversKey, true); });
+onBeforeUnmount(() => { document.removeEventListener("click", closeReceivers); window.removeEventListener("keydown", onReceiversKey, true); });
+const receiversLabel = computed(() => {
+  const r = route.value?.receivers ?? [];
+  return !r.length ? t("no receivers") : r.length <= 3 ? r.map((x) => x.label).join(", ") : t("{n} receivers", { n: r.length });
+});
+/** Receivers written in the frame itself (the only ones that can be removed from here). */
+const writtenReceivers = computed<string[]>(() => (framePath.value && getAt(data.value, [...framePath.value, "receivers"])) || []);
+/** Devices of the bus that could receive the frame: not its sender, not yet receivers. */
+const receiverCandidates = computed(() => {
+  const taken = new Set([route.value?.sender?.name, ...(route.value?.receivers ?? []).map((r) => r.name)]);
+  return formCtx.value.devices.filter((d) => !taken.has(d.name));
+});
+function addReceiver(name: string) {
+  if (!framePath.value) return;
+  void actions.apply([{ op: "set", path: [...framePath.value, "receivers"], value: [...writtenReceivers.value, name] }]);
+}
+
+// The inspector's sections fold like an accordion: one is open, the first by default; each kind remembers its own
+const openSections = ref<Record<string, string>>({});
+const sectionName = (title: string | undefined) => title ?? "General";
+const isOpen = (title: string | undefined) =>
+  (openSections.value[kind.value] ?? sectionName(sections.value[0]?.title)) === sectionName(title);
+function toggleSection(title: string | undefined) {
+  openSections.value = { ...openSections.value, [kind.value]: isOpen(title) ? "-" : sectionName(title) };
+}
+/** The section with the field at this path of the node; null if no field of the form is there. */
+function sectionOf(p: Path) {
+  if (!startsWith(p, path.value)) return null;
+  const key = String(p[path.value.length]);
+  const custom = ["start_bit", "bit_length", "byte", "bit", "byte_length"].includes(key) ? "position"
+    : ["trigger", "cycle_ms"].includes(key) ? "transmission" : null;
+  return sections.value.find((sec) => (custom && sec.custom === custom) || sec.fields.some((f) => startsWith(p, fieldPath(f)))) ?? null;
+}
+// Going to a message of the Validation panel opens the section of its field
+watch(() => store.focusPath, (p) => {
+  const sec = p ? sectionOf(p) : null;
+  if (sec && !isOpen(sec.title)) toggleSection(sec.title);
+});
+/** One line for a folded section: the values it holds. */
+function sectionSummary(sec: { custom: string | null; fields: FieldDef[] }): string {
+  if (sec.custom === "position" && rsignal.value) {
+    return t("bits {range}", { range: rangeLabel(Math.min(...rsignal.value.occupied), Math.max(...rsignal.value.occupied)) });
+  }
+  const parts: string[] = [];
+  if (sec.custom === "transmission" && txMode.value) {
+    parts.push(txMode.value === "cyclic_event" ? t("cyclic and on event") : txMode.value === "cyclic" ? t("cyclic")
+      : txMode.value === "event" ? t("on event") : t("on request"));
+    if (txCyclic.value && txCycle.value != null) parts.push(`${txCycle.value} ms`);
+    return parts.join(", ");
+  }
+  for (const f of sec.fields) {
+    const v = shownValue(f);
+    if (typeof v === "number" && f.type === "hex") parts.push(hex(v, ({ id: 3, pgn: 4, index: 4 } as Record<string, number>)[f.key] ?? 2));
+    else if (Array.isArray(v)) { if (v.length) parts.push(v.join(", ")); }
+    else if (v != null && v !== "" && v !== false && typeof v !== "object") parts.push(String(v));
+  }
+  return parts.slice(0, 4).join(", ");
+}
+const muxSummary = computed(() => (muxControl.value?.selector
+  ? t("sent at certain selector values: {n}", { n: muxControl.value.switched }) : t("off")));
 
 /** Exchange of the device, computed from the senders and receivers of all frames of the bus. */
 const exchange = computed(() => {
@@ -550,6 +791,52 @@ const exchange = computed(() => {
   };
 });
 
+/** Name of a device of the bus as it is written everywhere else (the abbreviation, else the title, else the name). */
+function peerLabel(name: string): string {
+  const d = (getAt(data.value, path.value.slice(0, 2))?.devices ?? []).find((x: any) => x?.name === name);
+  return d ? deviceLabel(d, lang.value) : name;
+}
+/** Every message of the bus once, those of its devices too: by CAN ID, a frame described at its sender wins over a copy at a receiver. */
+const busFrames = computed(() => {
+  if (kind.value !== "bus") return [];
+  const seen = new Map<string, ResolvedFrame>();
+  for (const f of (store.state?.resolved?.frames ?? []).filter((x) => x.path[1] === path.value[1])) {
+    const key = f.can_id != null ? `${f.can_id}:${f.extended}` : pathKey(f.path);
+    const old = seen.get(key);
+    if (!old || (old.direction === "rx" && f.direction !== "rx")) seen.set(key, f);
+  }
+  return [...seen.values()].sort((a, b) => (a.can_id ?? Infinity) - (b.can_id ?? Infinity)).map((f) => {
+    const nd = getAt(data.value, f.path);
+    return { path: f.path, name: f.name, label: displayName(nd, lang.value), id: hex(f.can_id, f.extended ? 8 : 3),
+      type: nd?.canopen ?? "raw", desc: txt(nd?.description, lang.value), n: f.signals.length,
+      sender: f.sender ? peerLabel(f.sender) : "—", own: f.path[2] === "frames" };
+  });
+});
+/** The device page: what it transmits (with the receivers) and what it receives (with the senders), one list. */
+const exchangeTx = computed(() => childFrames.value.map((f) => ({ ...f, peers: (resolvedFrames.value.get(pathKey(f.path))?.receivers ?? []).map(peerLabel) })));
+const exchangeRx = computed(() => exchange.value?.receives ?? []);
+/** Frames a device of the bus sends and receives, for the bus page. */
+const deviceStats = computed(() => {
+  const frames = kind.value === "bus" ? [...(store.state?.resolved?.frames ?? [])].filter((f) => f.path[1] === path.value[1]) : [];
+  return devices.value.map((d: any) => ({
+    sends: frames.filter((f) => f.sender === d.name).length,
+    receives: frames.filter((f) => f.receivers.includes(d.name)).length,
+  }));
+});
+/** The capsule of a device or a bus: the bus, how many frames the device sends and receives; or the bus's own facts. */
+const hubCapsule = computed(() => {
+  if (!hub.value) return null;
+  const bp = path.value.slice(0, 2);
+  const bus = getAt(data.value, bp);
+  const speed = typeof bus?.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "";
+  if (kind.value === "device") {
+    return { busPath: bp, bus: displayName(bus, lang.value), speed, tx: exchangeTx.value.length, rx: exchangeRx.value.length };
+  }
+  const protocolDef = (FORMS.bus ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "protocol");
+  const protocol = protocolDef ? optionsOf(protocolDef, formCtx.value).find(([v]) => v === (node.value?.protocol ?? "canopen"))?.[1] : "";
+  return { busPath: bp, protocol: protocol ? String(protocol) : "", speed, devices: devices.value.length, frames: busFrames.value.length };
+});
+
 const buses = computed(() => {
   if (kind.value !== "document") return [];
   return (data.value?.buses ?? []).map((b: any, i: number) => ({
@@ -564,7 +851,8 @@ const canAddSdo = computed(() => kind.value === "frame" && (data.value?.buses?.[
 const isListItem = computed(() => typeof path.value[path.value.length - 1] === "number" && path.value.length > 1);
 
 function onCreate(start: number, length: number) {
-  if (framePath.value) void addSignal(framePath.value, { start_bit: start, bit_length: length });
+  const frame = framePath.value;
+  if (frame) void keepLayout(() => addSignal(frame, { start_bit: start, bit_length: length }));
 }
 function onLayout(p: Path, start: number, length: number) {
   void actions.apply([{ op: "set_layout", path: p, start_bit: start, bit_length: length }]);
@@ -579,9 +867,8 @@ function onFlag(p: Path, bit: number, length: number) {
 }
 function selectLayoutNode(p: Path) {
   const parent = p.slice(0, -2);
-  if (p[p.length - 2] === "flags" && String(getAt(data.value, [...parent, "values"]) ?? "").startsWith("structure:")) {
-    actions.select(parent);
-  } else actions.select(p);
+  const bound = p[p.length - 2] === "flags" && String(getAt(data.value, [...parent, "values"]) ?? "").startsWith("structure:");
+  void keepLayout(() => actions.select(bound ? parent : p));
 }
 
 // ------------------------------------------------------------------ multiplexing of the frame (#149)
@@ -645,23 +932,29 @@ async function setSelector(e: Event) {
 </script>
 
 <template>
-  <div v-if="store.state?.data" ref="root" class="node-editor">
+  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: workspace, stack: hub || docOverview }"
+       :style="{ minHeight: held.height ? held.height + 'px' : undefined }">
+    <div class="ne-top" :class="{ tabbed: !!structureOwner || kind === 'document' }"
+         :style="{ paddingBottom: held.top ? held.top + 'px' : undefined }">
     <header class="ne-head">
-      <div>
-        <div class="crumbs">
-          <a @click="actions.select(['document'])">{{ txt(data?.document?.title, lang) || t("Document") }}</a>
+      <div class="ne-id">
+        <div v-if="kind !== 'document'" class="crumbs">
+          <button type="button" @click="goUp(['document'], $event)">{{ txt(data?.document?.title, lang) || t("Document") }}</button>
           <template v-for="c in crumbs" :key="c.path.join('/')">
-            <span class="sep">›</span><a @click="actions.select(c.path)">{{ c.label }}</a>
+            <Icon name="chevr" class="sep" /><button type="button" @click="goUp(c.path, $event)"><SepText :text="c.label" /></button>
           </template>
         </div>
-        <h2>
-          <span v-if="kindLabel" class="kind-badge">{{ t(kindLabel) }}</span>
+        <div class="ne-titlerow">
+        <button v-if="objectPage" type="button" class="small ne-back" :title="objectPage.back + ' (Esc)'" @click="goUp(objectPage.parent, $event, true)">
+          <Icon name="back" />{{ objectPage.back }}</button>
+        <h2 tabindex="-1">
+          <span v-if="objectPage?.color" class="swatch" :style="{ background: objectPage.color }" />
           <InlineRename v-if="renaming" :path="path" :field="renaming"
                         :value="renaming === 'title' ? nodeTitle : node?.[renaming] ?? ''" @done="renaming = null" />
           <template v-else-if="canRename(path)">
             <template v-if="kind === 'device' && node?.short">
               <span class="renamable" :title="t('Double-click to edit the abbreviation')"
-                    @dblclick="renaming = 'short'">{{ node.short }}</span><span class="muted">·</span>
+                    @dblclick="renaming = 'short'">{{ node.short }}</span><span class="vsep" aria-hidden="true" />
             </template>
             <span v-if="nodeTitle" class="renamable" :title="t('Double-click to edit the title')"
                   @dblclick="renaming = 'title'">{{ nodeTitle }}</span>
@@ -669,50 +962,135 @@ async function setSelector(e: Event) {
                   @dblclick="renaming = 'name'">{{ node?.name }}</span>
           </template>
           <template v-else>
-            {{ kind === "document" ? txt(node?.title, lang) : kind === "history" ? t("Revision history")
-              : kind === "revision" ? node?.version : kind === "objects" ? displayName(getAt(data, path.slice(0, -1)), lang)
-                : node?.name }}
+            <SepText :text="kind === 'document' ? txt(node?.title, lang) : kind === 'history' ? t('Revision history')
+              : kind === 'revision' ? node?.version : kind === 'objects' ? displayName(getAt(data, path.slice(0, -1)), lang)
+                : node?.name" />
           </template>
           <span v-if="kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
+          <span v-if="objectPage" class="tag">{{ objectPage.label }}</span>
         </h2>
+        <!-- A frame: the bus, the sender and the receivers in one capsule -->
+        <div v-if="capsule" class="cap-wrap">
+          <div class="cap">
+            <button type="button" class="cap-seg" :title="t('Bus')" :data-open="pathKey(capsule.busPath)" @click="openNode(capsule.busPath, $event)">
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h13M4 8V5.5M8 8V5.5M12 8V5.5M4 8v2.5M8 8v2.5M12 8v2.5" /></svg>
+              <SepText :text="capsule.bus" /><span v-if="capsule.speed" class="u">{{ capsule.speed }}</span>
+            </button>
+            <button v-if="route?.sender" type="button" class="cap-seg tx" :disabled="!route.sender.path" :title="t('Sender')"
+                    :data-open="route.sender.path ? pathKey(route.sender.path) : undefined" @click="openNode(route.sender.path!, $event)">
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>
+              <SepText :text="route.sender.label" />
+            </button>
+            <span v-else class="cap-seg plain muted">{{ t("Sender") }}: {{ t("outside the map") }}</span>
+            <button type="button" class="cap-seg rx" :title="t('Receivers')" aria-haspopup="menu" :aria-expanded="receiversMenu"
+                    @click.stop="receiversMenu = !receiversMenu">
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>
+              {{ receiversLabel }}
+              <svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+            </button>
+          </div>
+          <div v-if="receiversMenu" class="cap-menu" role="menu">
+            <h6>{{ t("Receives this frame") }}</h6>
+            <div v-for="r in route?.receivers ?? []" :key="r.name" class="cap-item">
+              <button type="button" class="cap-open" role="menuitem" :disabled="!r.path" @click="openNode(r.path!, $event); receiversMenu = false">{{ r.label }}</button>
+              <button v-if="!readonly && writtenReceivers.includes(r.name)" type="button" class="icon danger"
+                      :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
+                      @click.stop="stopReceiving(framePath!, r.name)">
+                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+              </button>
+            </div>
+            <p v-if="!route?.receivers.length" class="muted cap-empty">{{ t("no receivers") }}</p>
+            <template v-if="!readonly && receiverCandidates.length">
+              <h6 class="cap-add">{{ t("Add receiver") }}</h6>
+              <button v-for="d in receiverCandidates" :key="d.name" type="button" role="menuitem" class="cap-item add"
+                      @click="addReceiver(d.name)">
+                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ d.label }}
+              </button>
+            </template>
+          </div>
+        </div>
+        <div v-else-if="hubCapsule" class="cap-wrap">
+          <div class="cap">
+            <button v-if="kind === 'device'" type="button" class="cap-seg" :title="t('Bus')" @click="goUp(hubCapsule.busPath, $event)">
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h13M4 8V5.5M8 8V5.5M12 8V5.5M4 8v2.5M8 8v2.5M12 8v2.5" /></svg>
+              <SepText :text="hubCapsule.bus" /><span v-if="hubCapsule.speed" class="u">{{ hubCapsule.speed }}</span>
+            </button>
+            <template v-if="kind === 'device'">
+              <span class="cap-seg tx plain">
+                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>{{ t("Transmits") }} {{ hubCapsule.tx }}</span>
+              <span class="cap-seg rx plain">
+                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>{{ t("Receives") }} {{ hubCapsule.rx }}</span>
+            </template>
+            <template v-else>
+              <span v-if="hubCapsule.protocol" class="cap-seg plain">{{ hubCapsule.protocol }}</span>
+              <span v-if="hubCapsule.speed" class="cap-seg plain">{{ hubCapsule.speed }}</span>
+              <span class="cap-seg plain">{{ t("Devices") }} {{ hubCapsule.devices }}</span>
+              <span class="cap-seg plain">{{ t("Frames") }} {{ hubCapsule.frames }}</span>
+            </template>
+          </div>
+        </div>
+        <div v-else-if="infoCapsule" class="cap-wrap">
+          <div class="cap">
+            <span v-for="(seg, i) in infoCapsule" :key="i" class="cap-seg plain" :class="seg.tone">{{ seg.text }}</span>
+          </div>
+        </div>
+        </div>
       </div>
       <div class="ne-actions">
         <button v-if="refPath" class="icon" :title="t('Copy path {path}', { path: refPath })"
-                :aria-label="t('Copy path {path}', { path: refPath })" @click="copyRefPath">⎘</button>
+                :aria-label="t('Copy path {path}', { path: refPath })" @click="copyRefPath()">
+          <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
+        </button>
+        <!-- The node comes from an included file: the file and "Open the YAML" live here, not in a banner -->
+        <div v-if="includedFile" class="menu">
+          <button class="icon" :title="t('From the included file {file}', { file: includedFile })" :aria-label="t('More')"
+                  aria-haspopup="menu" :aria-expanded="fileMenu" @click.stop="fileMenu = !fileMenu">
+            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
+          </button>
+          <div v-if="fileMenu" class="dropdown" role="menu" @click="fileMenu = false">
+            <div class="dd-title">{{ t("From the included file {file}", { file: includedFile }) }}</div>
+            <button role="menuitem" class="dd-icon" @click="actions.openYaml(includedFile)"><Icon name="file" />{{ t("Open the YAML of {file}", { file: includedFile }) }}</button>
+          </div>
+        </div>
+        <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>
         <template v-if="isListItem && !readonly && !store.selectedSender">
-          <button class="icon" :title="t('Duplicate')" @click="duplicateNode(path)">⧉</button>
+          <button class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
+            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg>
+          </button>
           <button class="icon danger" :title="store.selectedVia ? t('Stop receiving (remove from receivers)') : t('Delete (Del)')"
-                  @click="removeSelected()">✕</button>
+                  :aria-label="t('Delete')" @click="removeSelected()">
+            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" /></svg>
+          </button>
         </template>
       </div>
     </header>
 
+    <nav v-if="kind === 'document'" class="structure-tabs doc-tabs" role="tablist">
+      <button class="tab" :data-l="t('Overview')" :class="{ active: docTab === 'overview' }" role="tab" :aria-selected="docTab === 'overview'" @click="docTab = 'overview'">{{ t("Overview") }}</button>
+      <button class="tab" :data-l="t('PDF template')" :class="{ active: docTab === 'pdf' }" role="tab" :aria-selected="docTab === 'pdf'" @click="docTab = 'pdf'">{{ t("PDF template") }}</button>
+    </nav>
     <StructureNavigation v-if="structureOwner" :owner="structureOwner"
                          :active="activeStructure || (['objects', 'object', 'od_entry'].includes(kind) ? 'objects' : '')"
                          @select="selectStructure" />
+    </div>
     <StructuresPanel v-if="activeStructure && structureOwner" :key="pathKey(structureOwner) + activeStructure"
                      :owner="structureOwner" :name="activeStructure" />
     <template v-if="!activeStructure">
 
-    <div v-if="includedFile" class="banner info">
-      🔗 {{ t("The node is described in the included file {file}: edits go to that file, and Save writes it too.",
-              { file: includedFile }) }}
-      <button class="small fix" @click="actions.openYaml(includedFile)">{{ t("Open the YAML of {file}", { file: includedFile }) }}</button>
-    </div>
     <div v-for="d in ownDiags" :key="d.code + d.message" class="banner" :class="d.level">
       <b>{{ d.code }}</b>: {{ d.message }}
       <button v-if="d.code === 'rx-duplicate' && rxTwin && !readonly" class="small fix"
               @click="receiveFrame(path, rxTwin.path)">{{ t("Receive frame {frame}", { frame: rxTwin.label }) }}</button>
     </div>
-    <p v-if="route" class="frame-route">
+    <p v-if="route && !workspace && kind === 'frame'" class="frame-route">
       <span class="muted">{{ t("Sender") }}:</span>
-      <a v-if="route.sender?.path" @click="actions.select(route.sender.path)">{{ route.sender.label }}</a>
-      <span v-else-if="route.sender">{{ route.sender.label }}</span>
+      <button v-if="route.sender?.path" type="button" class="node-link" :data-open="pathKey(route.sender.path)" @click="openNode(route.sender.path, $event)"><SepText :text="route.sender.label" /></button>
+      <span v-else-if="route.sender"><SepText :text="route.sender.label" /></span>
       <span v-else class="muted">{{ t("outside the map") }}</span>
-      <span class="muted">→ {{ t("Receivers") }}:</span>
+      <span class="muted"><Icon name="arrow" class="inl" /> {{ t("Receivers") }}:</span>
       <template v-for="(r, i) in route.receivers" :key="r.name">
         <span v-if="i" class="muted">, </span>
-        <a v-if="r.path" @click="actions.select(r.path)">{{ r.label }}</a><span v-else>{{ r.label }}</span>
+        <button v-if="r.path" type="button" class="node-link" :data-open="pathKey(r.path)" @click="openNode(r.path, $event)">{{ r.label }}</button><span v-else>{{ r.label }}</span>
       </template>
       <span v-if="!route.receivers.length" class="muted">—</span>
     </p>
@@ -721,13 +1099,40 @@ async function setSelector(e: Event) {
            { device: viaLabel }) }}
     </div>
 
+    <div :class="wide ? 'ne-split' : 'ne-plain'">
+    <div :class="wide ? 'ne-main' : 'ne-plain'">
     <!-- Bit map for a frame, a signal, a flag -->
-    <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" class="card">
-      <!-- The "Bits" tab at the right end of the heading, over the row of bit numbers like the tab of a folder -->
-      <h3 class="layout-head">{{ t("Frame layout") }} <span class="muted">{{ frameData?.name }} · {{ t("{n} bytes", { n: rframe.length }) }}</span>
-        <span class="bitgrid-tab">{{ t("Bits") }}</span></h3>
+    <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" ref="layoutCard" class="card">
+      <h3 class="layout-head" :class="{ stuck: workspace, over: away.over }" tabindex="-1">
+        <template v-if="objectPage">{{ t("Position in the frame") }}</template>
+        <template v-else>{{ t("Frame layout") }} <span class="chip">{{ frameData?.name }}</span>
+          <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span></template>
+        <span v-if="workspace" class="jumps">
+          <button v-if="away.propsBelow" type="button" class="small" :class="{ away: away.props }" :title="t('Go to the properties, below the layout')"
+                  @click="jump(propsCard)"><Icon name="down" />{{ t("Properties") }}</button>
+          <!-- With the form in view, its own link is enough -->
+          <button v-if="objectPage" type="button" class="small" :class="{ away: away.back && (away.props || !away.propsBelow) }" :title="objectPage.back + ' (Esc)'"
+                  :aria-label="objectPage.back" @click="goUp(objectPage.parent, $event, true)">
+            <Icon name="back" /><span class="lb">{{ objectPage.back }}</span></button>
+          <button v-if="kind === 'frame'" type="button" class="small" :class="{ away: away.list }"
+                  :title="canopen ? t('Go to the list of objects, below the layout') : t('Go to the list of signals, below the layout')"
+                  @click="jump(listCard)"><Icon name="down" />{{ canopen ? t("Objects") : t("Signals") }}</button>
+        </span>
+        <span v-if="!isSdoFrame" class="layout-meta">
+          <span v-if="!objectPage" class="free">
+            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.2V11M8 5v.01" /></svg>
+            {{ t("{n} bits free", { n: freeBits }) }}
+          </span>
+          <span class="view-switch" role="group" :aria-label="t('View')">
+            <button type="button" :class="{ on: layoutView === 'grid' }" :aria-pressed="layoutView === 'grid'"
+                    @click="setLayoutView('grid')">{{ t("Grid") }}</button>
+            <button type="button" :class="{ on: layoutView === 'ribbon' }" :aria-pressed="layoutView === 'ribbon'"
+                    @click="setLayoutView('ribbon')">{{ t("Ribbon") }}</button>
+          </span>
+        </span>
+      </h3>
       <SdoFrame v-if="isSdoFrame" :direction="frameData.canopen" :frame="rframe" :palette="store.state.palette" />
-      <BitGrid v-else :frame="rframe" :selected="path" :palette="store.state.palette" :readonly="readonly" :objects="canopen"
+      <BitGrid v-else :frame="rframe" :view="layoutView" :selected="path" :palette="store.state.palette" :readonly="readonly" :objects="canopen"
                v-model:mux-value="muxValue" :synthetic="synthName" @synthetic="synthName = $event"
                @select="selectLayoutNode" @create="onCreate" @layout="onLayout" @flag="onFlag" />
     </section>
@@ -744,10 +1149,10 @@ async function setSelector(e: Event) {
       <table v-if="synthValues.length" class="list">
         <thead><tr><th>{{ t("Value") }}</th><th v-if="synthSignal.name === 'sdo_object'">{{ t("Object") }}</th><th>{{ t("Name") }}</th></tr></thead>
         <tbody>
-          <tr v-for="v in synthValues" :key="v.value" :class="{ clickable: !!v.target }" @click="v.target && actions.select(v.target)">
+          <tr v-for="v in synthValues" :key="v.value" :class="{ clickable: !!v.target }" @click="v.target && openNode(v.target, $event)">
             <td class="mono">{{ v.raw }}</td>
             <td v-if="synthSignal.name === 'sdo_object'" class="mono">{{ v.od }}</td>
-            <td class="mono">{{ v.name }}</td>
+            <td class="mono"><button v-if="v.target" type="button" class="node-link" :data-open="pathKey(v.target)">{{ v.name }}</button><template v-else>{{ v.name }}</template></td>
           </tr>
         </tbody>
       </table>
@@ -755,15 +1160,213 @@ async function setSelector(e: Event) {
 
     <ObjectsTable v-if="kind === 'objects'" :key="pathKey(path)" :owner="path.slice(0, -1)" />
 
+    <!-- Signals of the frame -->
+    <section v-if="kind === 'frame' && !isSdoFrame" ref="listCard" class="card">
+      <h3 tabindex="-1">
+        {{ canopen ? t("Objects") : t("Signals") }} <span class="muted">{{ frameSignals.length }}</span>
+        <span v-if="workspace" class="jumps">
+          <button type="button" class="small" :class="{ away: away.layout }" @click="jumpToLayout"><Icon name="up" />{{ t("Layout") }}</button>
+        </span>
+        <span v-if="!readonly" class="card-actions">
+          <button v-if="canAddSdo" class="small" @click="addSdo(path)">+ {{ t("SDO exchange") }}</button>
+          <button class="small" @click="addSignal(path)">+ {{ canopen ? t("Object") : t("Signal") }}</button>
+        </span>
+      </h3>
+      <table v-if="frameSignals.length" class="list">
+        <thead><tr><th><span class="sr-only">{{ t("Color") }}</span></th><th>{{ canopen ? t("Object") : t("Signal") }}</th><th v-if="canopen">{{ t("Index") }}</th>
+          <th>{{ t("Bits") }}</th><th>{{ t("Type") }}</th><th>{{ t("Description") }}</th></tr></thead>
+        <tbody>
+          <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable"
+              @click="r.s.synthetic ? (synthName = r.s.name) : openFromList(r.s.path, $event)">
+            <td><span class="swatch" :style="{ background: store.state.palette[i % store.state.palette.length] }" /></td>
+            <td><button type="button" class="node-link" :data-open="r.s.synthetic ? undefined : pathKey(r.s.path)"><SepText :text="r.label" /></button><span v-if="r.label !== r.s.name" class="ident">{{ r.s.name }}</span><span
+              v-if="r.s.synthetic" class="muted"> (SDO)</span></td>
+            <td v-if="canopen" class="mono">{{ r.od }}</td>
+            <td class="mono">{{ r.bits }}</td>
+            <td>{{ r.s.encoding }}<span v-if="r.s.mux" class="muted"> · mux {{ r.s.mux.join(", ") }}</span></td>
+            <td>{{ r.desc }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="muted">{{ canopen ? t("No objects yet. Drag across the bits in the layout above or click “+ Object”.")
+        : t("No signals yet. Drag across the bits in the layout above or click “+ Signal”.") }}</p>
+    </section>
+
+    <!-- Values taken from a structure: shown, edited in the structure; "Detach" gives the node its own values -->
+    <ValueTable v-if="boundStructure" class="card" :path="path" :values="structureValues" readonly :diags="[]"
+                :title="t('Values from structure “{name}”', { name: effectiveStructure(data, valueOwner(path), boundStructure)?.title || boundStructure })">
+      <template #actions>
+        <button v-if="!readonly" class="small" :title="t('Give the node its own values instead of the structure')"
+                @click="bindStructure('')">{{ t("Detach") }}</button>
+      </template>
+    </ValueTable>
+    <section v-if="namedValues" class="card">
+      <ValueTable :path="path" :values="namedRows" :hex="node?.value_format === 'hex'" readonly :diags="[]"
+                  :title="t('Values from table “{name}”', { name: node.values })" />
+      <p class="muted">
+        {{ t("A table of value_tables, used by signals and flags: {n}. It is edited in the YAML tab.",
+             { n: namedValues.users }) }}
+        <button v-if="namedValues.line !== null" class="small" @click="openNamedTable">{{ t("Open in YAML") }}</button>
+      </p>
+    </section>
+    <ValueTable v-else-if="showValues && !boundStructure" class="card" :path="path" :values="node?.values" :hex="node?.value_format === 'hex'"
+                :readonly="readonly" :diags="diags">
+      <template #actions>
+        <StructureImport v-if="!readonly" :options="structureOptions" @pick="bindStructure" />
+      </template>
+    </ValueTable>
+    <FlagsTable v-if="showFlags && !boundStructure" class="card" :path="path" :flags="node?.flags" :readonly="readonly" :diags="diags"
+                :field-length="rsignal?.bit_length ?? null">
+      <template #actions>
+        <StructureImport v-if="!readonly" :options="structureOptions" @pick="bindStructure" />
+      </template>
+    </FlagsTable>
+
+    <!-- A device: what it transmits (to whom) and what it receives (from whom), in one list -->
+    <section v-if="kind === 'device'" class="card">
+      <h3>
+        {{ t("Exchange") }} <span class="muted">{{ exchangeTx.length + exchangeRx.length }}</span>
+        <span class="card-actions">
+          <button v-if="!readonly && canopen" class="small"
+                  :title="sdoOn ? t('SDO frames of the device are added automatically while its dictionary has objects') : ''"
+                  @click="toggleSdo">{{ sdoOn ? t("Disable SDO") : t("Enable SDO") }}</button>
+          <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
+        </span>
+      </h3>
+      <table class="list exchange">
+        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th v-if="canopen">{{ t("Type") }}</th><th>{{ t("Peer") }}</th>
+          <th>{{ canopen ? t("Objects") : t("Signals") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
+        <tbody>
+          <tr class="grp tx"><td :colspan="canopen ? 7 : 6">
+            <span class="gi"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>
+              {{ t("Transmits") }} <span class="muted">{{ exchangeTx.length }}</span></span></td></tr>
+          <tr v-if="!exchangeTx.length" class="none"><td :colspan="canopen ? 7 : 6" class="muted">{{ t("No frames.") }}</td></tr>
+          <tr v-for="f in exchangeTx" :key="'t' + f.name" class="clickable" @click="openNode(f.path, $event)">
+            <td class="mono">{{ f.id }}</td><td><button type="button" class="node-link" :data-open="pathKey(f.path)"><SepText :text="f.label" /></button><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td v-if="canopen">{{ f.type }}</td>
+            <td><template v-if="f.peers.length"><span class="muted">{{ t("to") }}</span> {{ f.peers.join(", ") }}</template><span v-else class="muted">—</span></td>
+            <td>{{ f.n }}</td><td>{{ f.desc }}</td>
+            <td v-if="!readonly" class="act"><button v-if="!f.foreign && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
+                                                  @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></td>
+          </tr>
+          <tr class="grp rx"><td :colspan="canopen ? 7 : 6">
+            <span class="gi"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>
+              {{ t("Receives") }} <span class="muted">{{ exchangeRx.length }}</span></span></td></tr>
+          <tr v-if="!exchangeRx.length" class="none"><td :colspan="canopen ? 7 : 6" class="muted">{{ t("The device is not a receiver of any frame.") }}</td></tr>
+          <tr v-for="f in exchangeRx" :key="'r' + f.name" class="clickable" @click="openNode(f.path, $event)">
+            <td class="mono">{{ f.id }}</td><td><button type="button" class="node-link" :data-open="pathKey(f.path)"><SepText :text="f.label" /></button><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td v-if="canopen">{{ f.type }}</td>
+            <td><span class="muted">{{ t("from") }}</span> {{ f.peer }}</td>
+            <td>{{ resolvedFrames.get(pathKey(f.path))?.signals.length ?? 0 }}</td><td>{{ f.desc }}</td>
+            <td v-if="!readonly" class="act">
+              <button v-if="f.foreign" class="icon danger" :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
+                      @click.stop="stopReceiving(f.path, node.name)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+              <button v-else-if="!isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
+                      @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- A bus: its devices (and what each sends and receives), then its own frames -->
+    <section v-if="kind === 'bus'" class="card">
+      <h3>
+        {{ t("Devices") }} <span class="muted">{{ devices.length }}</span>
+        <span v-if="!readonly" class="card-actions">
+          <button class="small" @click="addDevice(path)">+ {{ t("Device") }}</button>
+          <button class="small" :title="t('A device in a file of its own, which the map includes')"
+                  @click="addDeviceInFile(path)">+ {{ t("Device in a new file") }}</button>
+        </span>
+      </h3>
+      <table v-if="devices.length" class="list">
+        <thead><tr><th>{{ t("Device") }}</th><th>{{ t("Address") }}</th><th>{{ t("Transmits") }}</th><th>{{ t("Receives") }}</th></tr></thead>
+        <tbody>
+          <tr v-for="(d, i) in devices" :key="i" class="clickable" @click="openNode([...path, 'devices', i], $event)">
+            <td><button type="button" class="node-link" :data-open="pathKey([...path, 'devices', i])"><SepText :text="displayName(d, lang)" /></button><span v-if="d.name" class="ident">{{ d.name }}</span></td>
+            <td class="mono">{{ d.node_id != null ? hex(d.node_id, 2) : d.address != null ? hex(d.address, 2) : "—" }}</td>
+            <td><span class="dir tx"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg></span> {{ deviceStats[i]?.sends ?? 0 }}</td>
+            <td><span class="dir rx"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg></span> {{ deviceStats[i]?.receives ?? 0 }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="muted">{{ t("No devices.") }}</p>
+    </section>
+    <section v-if="kind === 'bus'" class="card">
+      <h3>
+        {{ t("Frames") }} <span class="muted">{{ busFrames.length }}</span>
+        <span class="card-actions">
+          <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
+        </span>
+      </h3>
+      <table v-if="busFrames.length" class="list">
+        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th v-if="canopen">{{ t("Type") }}</th><th>{{ t("Sender") }}</th>
+          <th>{{ canopen ? t("Objects") : t("Signals") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
+        <tbody>
+          <tr v-for="f in busFrames" :key="f.id + f.name" class="clickable" @click="openNode(f.path, $event)">
+            <td class="mono">{{ f.id }}</td><td><button type="button" class="node-link" :data-open="pathKey(f.path)"><SepText :text="f.label" /></button><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td v-if="canopen">{{ f.type }}</td><td>{{ f.sender }}</td>
+            <td>{{ f.n }}</td><td>{{ f.desc }}</td>
+            <td v-if="!readonly" class="act"><button v-if="f.own && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
+                                                  @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="muted">{{ t("No frames.") }}</p>
+    </section>
+    <section v-if="docOverview" class="card">
+      <h3>
+        {{ t("Buses") }} <span class="muted">{{ buses.length }}</span>
+        <span v-if="!readonly" class="card-actions">
+          <button class="small" @click="addBus()">+ {{ t("Bus") }}</button>
+        </span>
+      </h3>
+      <table v-if="buses.length" class="list">
+        <thead><tr><th>{{ t("Bus") }}</th><th>{{ t("Protocol") }}</th><th>{{ t("Devices") }}</th><th>{{ t("Frames") }}</th></tr></thead>
+        <tbody>
+          <tr v-for="b in buses" :key="b.name" class="clickable" @click="openNode(b.path, $event)">
+            <td><button type="button" class="node-link" :data-open="pathKey(b.path)"><SepText :text="b.label" /></button><span v-if="b.label !== b.name" class="ident">{{ b.name }}</span></td><td>{{ b.protocol }}</td>
+            <td>{{ b.devices }}</td><td>{{ b.frames }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="muted">{{ t("No buses.") }}</p>
+    </section>
+
+    <!-- The revision history is a separate node of the tree: the latest entries here -->
+    <section v-if="docOverview" class="card">
+      <h3>
+        {{ t("Revision history") }} <span class="muted">{{ history.length }}</span>
+        <span class="card-actions"><button class="small" :data-open="pathKey(HISTORY_PATH)" @click="openNode(HISTORY_PATH, $event)">{{ t("Open history") }}</button></span>
+      </h3>
+      <RevisionTimeline v-if="history.length" :entries="history" :limit="2" />
+      <p v-else class="muted">{{ t("No entries yet.") }}</p>
+    </section>
+    </div>
+    <div :class="wide ? 'ne-side' : 'ne-plain'">
     <!-- An SDO frame has no properties: anyone may send requests, its layout is the standard one -->
-    <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame" class="card">
-      <h3>{{ t("Properties") }} <span v-if="hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</span></h3>
+    <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" ref="propsCard" class="card" :class="{ insp: wide }">
+      <div v-if="wide" class="insp-title" tabindex="-1">{{ t("Properties") }}
+        <span v-if="workspace && away.propsBelow" class="jumps">
+          <button v-if="objectPage" type="button" class="small" :class="{ away: away.back }" :title="objectPage.back + ' (Esc)'"
+                  @click="goUp(objectPage.parent, $event, true)"><Icon name="back" />{{ objectPage.back }}</button>
+          <button type="button" class="small" :class="{ away: away.layout }" @click="jumpToLayout"><Icon name="up" />{{ t("Layout") }}</button>
+        </span>
+      </div>
+      <h3 v-else>{{ t("Properties") }} <span v-if="hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</span></h3>
       <!-- One row per section: its name on the left, its fields in a grid on the right (short fields take one
            column, the others two, texts the whole row) -->
       <div class="form-rows">
-        <div v-for="(sec, i) in sections" :key="sec.title ?? ''" class="form-row">
-          <h4 class="form-section">{{ t(sec.title ?? "General") }}</h4>
-          <div class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
+        <div v-for="(sec, i) in sections" :key="sec.title ?? ''" class="form-row" :class="{ acc: accordion, open: accordion && isOpen(sec.title) }">
+          <h4 v-if="!wide || accordion" class="form-section">
+            <button v-if="accordion" type="button" class="sec-toggle" :aria-expanded="isOpen(sec.title)" @click="toggleSection(sec.title)">
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+              <span class="nm">{{ t(sec.title ?? "General") }}</span>
+              <span v-if="!isOpen(sec.title)" class="sum">{{ sectionSummary(sec) }}</span>
+            </button>
+            <template v-else>{{ t(sec.title ?? "General") }}</template>
+          </h4>
+          <div v-show="!accordion || isOpen(sec.title)" class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
             <!-- RX frame: pick a frame of another device instead of it -->
             <label v-if="i === 0 && rxSources.length && !readonly" class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.source" />{{ t("Frame of another device") }}</span>
@@ -829,9 +1432,16 @@ async function setSelector(e: Event) {
         </div>
         <!-- Multiplexing of the frame: the selector among its signals (#149); each switched signal names its
              selector values in its own form -->
-        <div v-if="muxControl" class="form-row">
-          <h4 class="form-section">{{ t("Multiplexing") }}</h4>
-          <div class="form-grid">
+        <div v-if="muxControl" class="form-row" :class="{ acc: accordion, open: accordion && isOpen('Multiplexing') }">
+          <h4 class="form-section">
+            <button v-if="accordion" type="button" class="sec-toggle" :aria-expanded="isOpen('Multiplexing')" @click="toggleSection('Multiplexing')">
+              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+              <span class="nm">{{ t("Multiplexing") }}</span>
+              <span v-if="!isOpen('Multiplexing')" class="sum">{{ muxSummary }}</span>
+            </button>
+            <template v-else>{{ t("Multiplexing") }}</template>
+          </h4>
+          <div v-show="!accordion || isOpen('Multiplexing')" class="form-grid">
             <label class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.mux" />{{ t("Selector (mux)") }}</span>
               <select :value="muxControl.selector" :disabled="readonly" @change="setSelector">
@@ -846,166 +1456,15 @@ async function setSelector(e: Event) {
           </div>
         </div>
       </div>
+      <p v-if="wide && hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</p>
     </section>
 
-    <DocumentRequisites v-if="kind === 'document'" />
+    <DocumentRequisites v-if="docPdf" />
     <HistoryEditor v-if="kind === 'history' || kind === 'revision'" :path="path" />
 
-    <!-- Values taken from a structure: shown, edited in the structure; "Detach" gives the node its own values -->
-    <ValueTable v-if="boundStructure" class="card" :path="path" :values="structureValues" readonly :diags="[]"
-                :title="t('Values from structure “{name}”', { name: effectiveStructure(data, valueOwner(path), boundStructure)?.title || boundStructure })">
-      <template #actions>
-        <button v-if="!readonly" class="small" :title="t('Give the node its own values instead of the structure')"
-                @click="bindStructure('')">{{ t("Detach") }}</button>
-      </template>
-    </ValueTable>
-    <section v-if="namedValues" class="card">
-      <ValueTable :path="path" :values="namedRows" :hex="node?.value_format === 'hex'" readonly :diags="[]"
-                  :title="t('Values from table “{name}”', { name: node.values })" />
-      <p class="muted">
-        {{ t("A table of value_tables, used by signals and flags: {n}. It is edited in the YAML tab.",
-             { n: namedValues.users }) }}
-        <button v-if="namedValues.line !== null" class="small" @click="openNamedTable">{{ t("Open in YAML") }}</button>
-      </p>
-    </section>
-    <ValueTable v-else-if="showValues && !boundStructure" class="card" :path="path" :values="node?.values" :hex="node?.value_format === 'hex'"
-                :readonly="readonly" :diags="diags">
-      <template #actions>
-        <StructureImport v-if="!readonly" :options="structureOptions" @pick="bindStructure" />
-      </template>
-    </ValueTable>
-    <FlagsTable v-if="showFlags && !boundStructure" class="card" :path="path" :flags="node?.flags" :readonly="readonly" :diags="diags"
-                :field-length="rsignal?.bit_length ?? null">
-      <template #actions>
-        <StructureImport v-if="!readonly" :options="structureOptions" @pick="bindStructure" />
-      </template>
-    </FlagsTable>
+    </div>
+    </div>
 
-    <!-- Signals of the frame -->
-    <section v-if="kind === 'frame' && !isSdoFrame" class="card">
-      <h3>
-        {{ canopen ? t("Objects") : t("Signals") }} <span class="muted">{{ frameSignals.length }}</span>
-        <span v-if="!readonly" class="card-actions">
-          <button v-if="canAddSdo" class="small" @click="addSdo(path)">+ {{ t("SDO exchange") }}</button>
-          <button class="small" @click="addSignal(path)">+ {{ canopen ? t("Object") : t("Signal") }}</button>
-        </span>
-      </h3>
-      <table v-if="frameSignals.length" class="list">
-        <thead><tr><th></th><th>{{ canopen ? t("Object") : t("Signal") }}</th><th v-if="canopen">{{ t("Index") }}</th>
-          <th>{{ t("Bits") }}</th><th>{{ t("Type") }}</th><th>{{ t("Description") }}</th></tr></thead>
-        <tbody>
-          <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable"
-              @click="r.s.synthetic ? (synthName = r.s.name) : actions.select(r.s.path)">
-            <td><span class="swatch" :style="{ background: store.state.palette[i % store.state.palette.length] }" /></td>
-            <td>{{ r.label }}<span v-if="r.label !== r.s.name" class="ident">{{ r.s.name }}</span><span
-              v-if="r.s.synthetic" class="muted"> (SDO)</span></td>
-            <td v-if="canopen" class="mono">{{ r.od }}</td>
-            <td class="mono">{{ r.bits }}</td>
-            <td>{{ r.s.encoding }}<span v-if="r.s.mux" class="muted"> · mux {{ r.s.mux.join(", ") }}</span></td>
-            <td>{{ r.desc }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted">{{ canopen ? t("No objects yet. Drag across the bits in the layout above or click “+ Object”.")
-        : t("No signals yet. Drag across the bits in the layout above or click “+ Signal”.") }}</p>
-    </section>
-
-    <!-- Frames of the device / bus -->
-    <section v-if="kind === 'bus' || kind === 'device'" class="card">
-      <h3>
-        {{ kind === "device" ? t("Transmits") : t("Frames") }} <span class="muted">{{ childFrames.length }}</span>
-        <span class="card-actions">
-          <button v-if="!readonly && kind === 'device' && canopen" class="small"
-                  :title="sdoOn ? t('SDO frames of the device are added automatically while its dictionary has objects') : ''"
-                  @click="toggleSdo">{{ sdoOn ? t("Disable SDO") : t("Enable SDO") }}</button>
-          <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
-        </span>
-      </h3>
-      <table v-if="childFrames.length" class="list">
-        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th>{{ t("Type") }}</th><th>{{ canopen ? t("Objects") : t("Signals") }}</th>
-          <th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
-        <tbody>
-          <tr v-for="f in childFrames" :key="f.name" class="clickable" @click="actions.select(f.path)">
-            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td><td>{{ f.type }}</td>
-            <td>{{ f.n }}</td><td>{{ f.desc }}</td>
-            <td v-if="!readonly" class="act"><button v-if="!f.foreign && !isSdo(f.type)" class="icon danger" :title="t('Delete')" @click.stop="removeNode(f.path)">✕</button></td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted">{{ t("No frames.") }}</p>
-    </section>
-
-    <!-- Exchange of the device: what it receives and which frames of others it sends -->
-    <section v-if="exchange" class="card">
-      <h3>{{ t("Receives") }} <span class="muted">{{ exchange.receives.length }}</span></h3>
-      <table v-if="exchange.receives.length" class="list">
-        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th>{{ t("Sender") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
-        <tbody>
-          <tr v-for="f in exchange.receives" :key="f.name" class="clickable" @click="actions.select(f.path)">
-            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
-            <td>{{ f.peer }}</td><td>{{ f.desc }}</td>
-            <td v-if="!readonly" class="act">
-              <button v-if="f.foreign" class="icon danger" :title="t('Stop receiving (remove from receivers)')"
-                      @click.stop="stopReceiving(f.path, node.name)">✕</button>
-              <button v-else-if="!isSdo(f.type)" class="icon danger" :title="t('Delete')" @click.stop="removeNode(f.path)">✕</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted">{{ t("The device is not a receiver of any frame.") }}</p>
-
-    </section>
-
-    <section v-if="kind === 'bus'" class="card">
-      <h3>
-        {{ t("Devices") }} <span class="muted">{{ devices.length }}</span>
-        <span v-if="!readonly" class="card-actions">
-          <button class="small" @click="addDevice(path)">+ {{ t("Device") }}</button>
-          <button class="small" :title="t('A device in a file of its own, which the map includes')"
-                  @click="addDeviceInFile(path)">+ {{ t("Device in a new file") }}</button>
-        </span>
-      </h3>
-      <table v-if="devices.length" class="list">
-        <thead><tr><th>{{ t("Device") }}</th><th>{{ t("Address") }}</th><th>{{ t("Frames") }}</th></tr></thead>
-        <tbody>
-          <tr v-for="(d, i) in devices" :key="i" class="clickable" @click="actions.select([...path, 'devices', i])">
-            <td>{{ displayName(d, lang) }}<span v-if="d.name" class="ident">{{ d.name }}</span></td>
-            <td class="mono">{{ d.node_id != null ? hex(d.node_id, 2) : d.address != null ? hex(d.address, 2) : "—" }}</td>
-            <td>{{ d.frames?.length ?? 0 }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted">{{ t("No devices.") }}</p>
-    </section>
-
-    <section v-if="kind === 'document'" class="card">
-      <h3>
-        {{ t("Buses") }} <span class="muted">{{ buses.length }}</span>
-        <span v-if="!readonly" class="card-actions">
-          <button class="small" @click="addBus()">+ {{ t("Bus") }}</button>
-        </span>
-      </h3>
-      <table v-if="buses.length" class="list">
-        <thead><tr><th>{{ t("Bus") }}</th><th>{{ t("Protocol") }}</th><th>{{ t("Devices") }}</th><th>{{ t("Frames") }}</th></tr></thead>
-        <tbody>
-          <tr v-for="b in buses" :key="b.name" class="clickable" @click="actions.select(b.path)">
-            <td>{{ b.label }}<span v-if="b.label !== b.name" class="ident">{{ b.name }}</span></td><td>{{ b.protocol }}</td>
-            <td>{{ b.devices }}</td><td>{{ b.frames }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted">{{ t("No buses.") }}</p>
-    </section>
-
-    <!-- The revision history is a separate node of the tree -->
-    <section v-if="kind === 'document'" class="card">
-      <h3>{{ t("Revision history") }} <span class="muted">{{ node?.history?.length ?? 0 }}</span></h3>
-      <p v-if="node?.history?.length" class="muted">
-        {{ t("Latest entry:") }} <b class="mono">{{ node.history[0].version }}</b>
-        <template v-if="node.history[0].date"> {{ t("({date})", { date: node.history[0].date }) }}</template>
-      </p>
-      <button class="small" @click="actions.select(HISTORY_PATH)">{{ t("Open history") }}</button>
-    </section>
     </template>
   </div>
 </template>

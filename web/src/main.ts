@@ -1,6 +1,7 @@
 import { createApp } from "vue";
 import App from "./App.vue";
 import { installDeleteShortcut } from "./edit";
+import { installFocusTracking } from "./nav";
 import { t } from "./i18n";
 import { installShortcuts, startEvents } from "./store";
 import "./style.css";
@@ -23,4 +24,5 @@ document.title = t("mapcan — map editor");
 createApp(App).mount("#app");
 installShortcuts();
 installDeleteShortcut();
+installFocusTracking();
 startEvents();

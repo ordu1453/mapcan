@@ -19,20 +19,26 @@ async function select(page: Page, ...labels: string[]): Promise<void> {
     }
     await row.click();
     const twisty = row.locator(".twisty");
-    if (i < labels.length - 1 && (await twisty.isVisible()) && (await twisty.textContent())?.includes("▸")) await twisty.click();
+    if (i < labels.length - 1 && (await twisty.isVisible()) && (await twisty.getAttribute("aria-expanded")) === "false") await twisty.click();
   }
 }
 
 const field = (page: Page, label: string) => page.getByRole("textbox", { name: label });
+// The sections of the inspector fold like an accordion: one is open, the others show a summary
+async function openSection(page: Page, name: string): Promise<void> {
+  const toggle = page.locator(".sec-toggle").filter({ hasText: name });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+}
 
 test.describe("a map opened by mapcan serve", () => {
   test.use({ files: { "minimal.yaml": "examples/minimal.yaml" }, open: "minimal.yaml" });
 
   test("a field edited in the form goes to the YAML, is saved, survives a reload and is undone", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await select(page, "Pump", "pump_state", "pressure");
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
 
+    await openSection(page, "Value");
     const factor = field(page, "Factor (scale)");
     await expect(factor).toHaveValue("0.01");
     await factor.fill("0.02");
@@ -49,28 +55,74 @@ test.describe("a map opened by mapcan serve", () => {
 
     // A reload of the page keeps the server's undo history
     await page.reload();
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await expect(tree(page).getByText("Demo bus")).toBeVisible();
+    await select(page, "Pump", "pump_state", "pressure");
+    await openSection(page, "Value");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.02");
-    await page.getByRole("button", { name: "↶" }).click();
+    await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
   });
 
   test("the tree contains traffic and the frame table opens its objects", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP \u00b7 Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     await expect(tree(page).getByText("pressure", { exact: true })).toHaveCount(0);
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).click();
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
+  });
+
+  test("the search counts what it finds, lists the objects under their frame and opens them", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    const search = page.getByRole("searchbox");
+    const status = tree(page).getByRole("status");
+    await search.fill("pressure");
+    await expect(status).toHaveText("1 found");
+    await expect(tree(page).locator(".tree-row.match")).toHaveText(["pressure"]);
+    await tree(page).getByRole("button", { name: "pressure" }).click();
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
+    await expect(tree(page).locator(".tree-row.hit.selected")).toHaveCount(1);
+    await search.fill("nothing like that");
+    await expect(status).toHaveText("no matches");
+    // Without the search the tree has no objects again
+    await search.fill("");
+    await expect(status).toHaveCount(0);
+    await expect(tree(page).getByText("pressure", { exact: true })).toHaveCount(0);
+    await expect(tree(page).getByText("pump_state")).toBeVisible();
+  });
+
+  test("a value that cannot be is explained at its field and in the panel, until it is corrected", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state", "pressure");
+    await openSection(page, "Value");
+    const factor = field(page, "Factor (scale)");
+    await factor.fill("0");
+    await factor.press("Enter");
+    await expect(page.locator(".field-msg.error")).toContainText("enter a nonzero scale");
+    const message = page.locator(".diag-panel li.error");
+    await expect(message).toContainText("enter a nonzero scale");
+    await expect(message.locator(".path")).toHaveAttribute("title", "buses[0].devices[0].frames[0].signals[2].factor");
+    await expect(page.locator(".diag-count.error")).toHaveText(/errors\s*1/);
+    // The message leads to its field, from the keyboard as well: the section of the field opens
+    await page.locator(".crumbs").getByRole("button", { name: "pump_state" }).click();
+    await openSection(page, "General");
+    await message.getByRole("button").press("Enter");
+    await expect(factor).toBeFocused();
+    await factor.fill("0.02");
+    await factor.press("Enter");
+    await expect(message).toHaveCount(0);
+    await expect(page.getByText("Map is valid")).toBeVisible();
   });
 
   test("a new encoding starts with its own fields, and a bit field gets flags", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     const encoding = page.getByRole("combobox", { name: "Encoding" });
+    await openSection(page, "Value");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
 
     // number → enum: factor, unit and range go with the former encoding
+    await openSection(page, "General");
     await encoding.selectOption("enum");
     await expect(field(page, "Factor (scale)")).toHaveCount(0);
     await expect(page.getByLabel("Unit", { exact: true })).toHaveCount(0);
@@ -84,12 +136,12 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(yaml).toHaveValue(/ {16}encoding: bitfield\n {16}byte: 2\n {16}byte_length: 2\n {16}flags:\n {18}- bit: 0\n/);
     await expect(yaml).not.toHaveValue(/factor: 0\.01|unit: bar/);
     // No conflicts left between the encoding and its fields
-    await expect(page.getByText("✓ map is valid")).toBeVisible();
+    await expect(page.getByText("Map is valid")).toBeVisible();
   });
 
   test("the bit layout adds signals on purpose only, and dims the others around the selected one", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
     const yamlText = async () => {
       await page.getByRole("button", { name: "YAML", exact: true }).click();
@@ -108,24 +160,28 @@ test.describe("a map opened by mapcan serve", () => {
     await page.mouse.down();
     await cell(62).hover();
     await page.mouse.up();
-    await expect(page.getByRole("heading", { name: /^Object object/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^object.* Object$/ })).toBeVisible();
     await select(page, "pump_state");
     await cell(60).dblclick();
     await expect.poll(async () => signals(await yamlText())).toBe(before + 2);
 
-    // The selected signal keeps its color without a contour, the others are dimmed, no visible handles
+    // The selected signal keeps its color and gets a ring (its ::after), the others are dimmed, no visible handles
     await select(page, "pressure");
     await expect(cell(16)).toHaveClass(/\bselected\b/);
     expect(await cell(16).evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-    expect(await cell(16).evaluate((e) => getComputedStyle(e, "::after").content)).toBe("none");
+    expect(await cell(16).evaluate((e) => getComputedStyle(e, "::after").content)).toBe('""');
+    expect(await cell(32).evaluate((e) => getComputedStyle(e, "::after").content)).toBe("none");
     await expect(cell(32)).not.toHaveClass(/\bselected\b/);
-    expect(await cell(32).evaluate((e) => getComputedStyle(e).opacity)).toBe("0.55");
+    // dimmed by mixing the colour with the panel: an opacity per cell leaves seams between the cells at a fractional scale
+    expect(await cell(32).evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    expect(await cell(32).evaluate((e) => e.getAttribute("style"))).toContain("color-mix");
+    expect(await cell(16).evaluate((e) => e.getAttribute("style"))).not.toContain("color-mix");
     expect(await cell(16).locator(".grip").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   });
 
   test("the first click on a signal in the layout selects it, only the selected one is moved", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
     const drag = async (from: number, to: number) => {
       await cell(from).hover();
@@ -135,7 +191,7 @@ test.describe("a map opened by mapcan serve", () => {
     };
     // temperature (byte 4) not selected: the drag only selects it
     await drag(33, 34);
-    await expect(page.getByRole("heading", { name: /temperature/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^temperature/ })).toBeVisible();
     await expect(cell(32)).toHaveClass(/\bselected\b/);
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     // selected: the same drag moves it by a bit
@@ -146,32 +202,187 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("Esc in a signal goes back to its frame, a field being typed in is written first", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     await field(page, "Identifier").fill("pressure_new");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
     await expect(page.locator(".node-editor tr.clickable").filter({ hasText: "pressure_new" })).toBeVisible();
     // Esc in a frame stays there
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
   });
 
   test("a name typed in the form goes to its own signal when another one is clicked in the layout", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     const name = field(page, "Identifier");
     await name.fill("pressure_new");
     await page.locator('.bg-cell[title="bit 32"]').click();
-    await expect(page.getByRole("heading", { name: /temperature/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^temperature/ })).toBeVisible();
     await page.getByRole("button", { name: "YAML", exact: true }).click();
     const yaml = page.locator(".yaml-editor textarea");
     await expect(yaml).toHaveValue(/- name: pressure_new\b/);
     await expect(yaml).toHaveValue(/- name: temperature\b/);
   });
 
+  test("a signal has a page of its own without the data of the frame, and a way back (#165)", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const frame = page.getByRole("heading", { name: /^pump_state/ });
+    const objects = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Objects/ }) });
+    const labels = page.locator(".bitgrid .bg-label, .bitgrid .bg-field-label");
+    await expect(frame).toContainText("0x1A1");
+    await expect(objects).toBeVisible();
+    await expect(page.locator(".cap")).toBeVisible();
+    await expect(page.locator(".layout-head")).toContainText("8 bytes");
+
+    await page.locator('.bg-cell[title="bit 8"]').click();
+    await expect(page.getByRole("heading", { name: "alarms Object" })).toBeVisible();
+    await expect(frame).toHaveCount(0);
+    await expect(objects).toHaveCount(0);
+    await expect(page.locator(".cap")).toHaveCount(0);
+    await expect(page.locator(".layout-head")).not.toContainText("8 bytes");
+    // Its own flags are there, the other signals are in the layout without their names
+    await expect(page.getByRole("heading", { name: /^Bit field flags/ })).toBeVisible();
+    await expect(labels.filter({ hasText: "sensor_state" })).toBeVisible();
+    await expect(labels.filter({ hasText: /pressure|mode|speed/ })).toHaveCount(0);
+
+    // From the keyboard a flag opens from its row, and Esc returns there
+    const open = page.locator("tr").filter({ has: page.locator('input[value="dry_run"]') }).getByRole("button", { name: "Open" });
+    await open.press("Enter");
+    await expect(page.getByRole("heading", { name: "dry_run Flag" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    // A flag goes back to its object, the object to its frame
+    await page.locator('.bg-cell[title="bit 8"]').click();
+    await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
+    await page.getByRole("button", { name: "Back to object" }).click();
+    await expect(page.getByRole("heading", { name: "alarms Object" })).toBeVisible();
+    await page.getByRole("button", { name: "Back to frame" }).click();
+    await expect(frame).toBeVisible();
+    await expect(objects).toBeVisible();
+    await expect(labels.filter({ hasText: "pressure" }).first()).toBeVisible();
+  });
+
+  test("the values under the layout are of the selected object, whatever the pointer is over", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const info = page.locator(".bitgrid-info");
+    const peek = page.locator(".bit-peek");
+    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    // The page opens with another object under the pointer at rest: it is not named
+    const row = page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" });
+    await row.scrollIntoViewIfNeeded();
+    await row.click();
+    await expect(info).toContainText(/pressure.*16–31/);
+    await expect(peek).toHaveCount(0);
+
+    await cell(45).hover();
+    await expect(peek).toHaveText(/Another object\s*speed\s*bits 40–55/);
+    await expect(info).toContainText(/pressure.*16–31/);
+    await cell(60).hover();
+    await expect(peek).toHaveCount(0);
+    await cell(45).click();
+    await expect(info).toContainText(/speed.*40–55/);
+
+    // The page of a flag has the values of the flag, not those of its field
+    await cell(8).click();
+    await cell(9).hover();
+    await expect(info).toContainText(/alarms.*8–15/);
+    await expect(peek).toContainText("dry_run");
+    await cell(8).click();
+    await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
+    await expect(info).toContainText(/overheat.*Bits8Length1 bit/);
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Ribbon" }).click();
+    await page.locator(".rb-sig").nth(3).hover();
+    await expect(info).toContainText(/alarms.*8–15/);
+    await expect(peek).toHaveText(/Another object\s*temperature\s*bits 32–39/);
+    // On the page of the frame nothing is selected: the strip names what is under the pointer
+    await page.getByRole("button", { name: "Back to frame" }).click();
+    await page.locator(".rb-sig").nth(3).hover();
+    await expect(info).toContainText("temperature");
+    await expect(peek).toHaveCount(0);
+  });
+
+  // In a narrow window the heading of the frame takes more lines than that of a signal; in a low one the page is scrolled
+  for (const [width, height] of [[1280, 800], [900, 800], [1280, 480]]) {
+    test(`selecting a signal in the layout does not move the layout: ${width}×${height}`, async ({ page, editor }) => {
+      await page.setViewportSize({ width, height });
+      await openEditor(page, editor);
+      await select(page, "Pump", "pump_state");
+      const cell = page.locator('.bg-cell[title="bit 33"]');
+      await page.locator(".content").evaluate((e) => { e.scrollTop = 120; });
+      const before = (await cell.boundingBox())!;
+      await page.mouse.click(before.x + 5, before.y + 5);
+      await expect(page.getByRole("heading", { name: /^temperature/ })).toBeAttached();
+      await expect.poll(async () => Math.abs((await cell.boundingBox())!.y - before.y)).toBeLessThanOrEqual(1);
+    });
+  }
+
+  test("a signal opened from a scrolled list starts at the top; back in the frame the list is where it was", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const content = page.locator(".content");
+    const scroll = () => content.evaluate((e) => e.scrollTop);
+    await page.locator(".node-editor tr.clickable").filter({ hasText: "counter" }).scrollIntoViewIfNeeded();
+    const list = await scroll();
+    expect(list).toBeGreaterThan(100);
+    await page.locator(".node-editor tr.clickable").filter({ hasText: "counter" }).click();
+    await expect(page.getByRole("button", { name: "Back to frame" })).toBeInViewport();
+    expect(await scroll()).toBe(0);
+    await page.getByRole("button", { name: "Back to frame" }).click();
+    await expect.poll(scroll).toBe(list);
+  });
+
+  test("the capsule over the frame names its bus and sender, and its receivers open as a list", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    await expect(page.locator(".cap .cap-seg.tx")).toBeVisible();
+    await page.locator(".cap-seg.rx").click();
+    await expect(page.locator(".cap-menu")).toContainText("Receives this frame");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".cap-menu")).toHaveCount(0);
+  });
+
+  test("a device shows its exchange as one list under a capsule, with its form as an inspector", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump");
+    await expect(page.locator(".cap")).toContainText("Transmits");
+    const table = page.locator("table.exchange");
+    await expect(table.locator("tr.grp.tx")).toContainText("Transmits");
+    await expect(table.locator("tr.grp.rx")).toContainText("Receives");
+    await expect(page.locator(".card.insp .insp-title")).toHaveText("Properties");
+    // The frame opens from its row
+    await table.locator("tr.clickable").first().click();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
+  });
+
+  test("the document has an overview with an inspector and a PDF template tab; an empty history says what it is for", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".card.insp .insp-title")).toHaveText("Properties");
+    await expect(page.getByRole("heading", { name: "Buses" })).toBeVisible();
+    await page.getByRole("tab", { name: "PDF template" }).click();
+    await expect(page.getByText("Company logo")).toBeVisible();
+    await expect(page.locator(".card.insp")).toHaveCount(0);
+    await page.getByRole("tab", { name: "Overview" }).click();
+    await page.getByRole("button", { name: "Open history" }).click();
+    await expect(page.getByRole("heading", { name: "No revisions yet" })).toBeVisible();
+    await page.getByRole("button", { name: "+ First entry" }).click();
+    // The new entry opens; back in the history it is the first stop of the timeline
+    await page.locator(".crumbs").getByText("Revision history").click();
+    await expect(page.locator(".timeline .tl-entry")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "+ Entry" })).toBeVisible();
+  });
+
   test("the multiplexing of a frame is set in the frame: its selector among its signals (#149)", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
+    await openSection(page, "Multiplexing");
     const selector = page.getByRole("combobox", { name: /Selector \(mux\)/ });
     await expect(selector).toHaveValue("");
     // Only what has a value table: the enum and the field of the bit field, not the numbers
@@ -181,6 +392,7 @@ test.describe("a map opened by mapcan serve", () => {
     // The selector is not chosen in the signal form any more; a switched signal names its selector values there
     await select(page, "pump_state", "pressure");
     await expect(page.getByRole("checkbox", { name: /mux selector/ })).toHaveCount(0);
+    await openSection(page, "Multiplexing");
     const mux = field(page, "mux (selector values)");
     await mux.fill("1");
     await mux.press("Enter");
@@ -190,6 +402,7 @@ test.describe("a map opened by mapcan serve", () => {
 
     // Off: after a question, the selector values of the signals go too
     await select(page, "pump_state");
+    await openSection(page, "Multiplexing");
     await selector.selectOption("");
     await page.getByRole("button", { name: "Turn off" }).click();
     await page.getByRole("button", { name: "YAML", exact: true }).click();
@@ -198,7 +411,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("flags of a bit field move by dragging in the layout and together from the table (#150)", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "alarms");
+    await select(page, "Pump", "pump_state", "alarms");
     const yaml = async () => {
       await page.getByRole("button", { name: "YAML", exact: true }).click();
       const text = await page.locator(".yaml-editor textarea").inputValue();
@@ -213,7 +426,7 @@ test.describe("a map opened by mapcan serve", () => {
     // In the layout (alarms is byte 1): a click selects a flag, a drag moves the selected one
     const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
     await cell(9).click();
-    await expect(page.getByRole("heading", { name: /^Flag overheat/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
     await cell(9).hover();
     await page.mouse.down();
     await cell(12).hover();
@@ -229,29 +442,179 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("the export preview renders the map", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await page.getByRole("button", { name: "Export ▾" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("button", { name: "Markdown", exact: false }).click();
     await expect(page.locator(".md-preview")).toContainText("pump_state");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Export ▾" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("button", { name: "HTML", exact: false }).click();
     await expect(page.frameLocator(".preview-frame").getByText("pump_state").first()).toBeVisible();
+  });
+
+  test("a narrow window keeps the bar in one row: history, export and the profile are in More", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 420, height: 800 });
+    await openEditor(page, editor);
+    await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeHidden();
+    expect(await page.locator(".topbar").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeVisible();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Markdown", exact: false })).toBeVisible();
+  });
+});
+
+test.describe("a CANopen map with frames of other devices", () => {
+  test.use({ files: { "canopen-node.yaml": "examples/canopen-node.yaml" }, open: "canopen-node.yaml" });
+
+  test("a CAN ID finds the frame at its sender and the link at its receiver, which says what it is", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("0x185");
+    await expect(tree(page).getByRole("status")).toHaveText("2 found");
+    await expect(tree(page).locator(".tree-row.match")).toHaveCount(2);
+    await expect(tree(page).locator(".tree-row.link.match")).toContainText("receiver link");
+    // A group counts the frames the search shows
+    await expect(tree(page).locator(".tree-group .gcount")).toHaveText(["1", "1"]);
+  });
+
+  /** Tab until the control with this name has the focus. */
+  async function tabTo(page: Page, name: string): Promise<void> {
+    const target = page.getByRole("button", { name, exact: true }).and(page.locator(":focus"));
+    for (let i = 0; i < 40 && !(await target.count()); i++) await page.keyboard.press("Tab");
+    await expect(target).toBeFocused();
+  }
+
+  test("without a mouse: from the search to a frame, its object and back, through a receiver's link too", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    const heading = page.locator(".node-editor h2");
+    for (const [frame, selected] of [["drive_status", ":not(.link)"], ["Traction drive, drive_status", ".link"]]) {
+      await page.getByRole("searchbox").fill("0x185");
+      await tabTo(page, frame);
+      await page.keyboard.press("Enter");
+      await expect(heading).toContainText("drive_status");
+      await expect(heading).toBeFocused();
+      await tabTo(page, "Statusword");
+      await page.keyboard.press("Space");
+      await expect(heading).toContainText("Statusword");
+      await expect(heading).toBeFocused();
+      // Back at the object in the list, and at the same row of the tree
+      await page.keyboard.press("Escape");
+      await expect(heading).toContainText("drive_status");
+      await expect(page.locator(".node-editor").getByRole("button", { name: "Statusword" })).toBeFocused();
+      await expect(tree(page).locator(".tree-row.selected")).toHaveCount(1);
+      await expect(tree(page).locator(`.tree-row.selected${selected}`)).toHaveCount(1);
+      // The path over the heading goes on to the device
+      await page.keyboard.press("Shift+Tab");
+    }
+    await page.locator(".crumbs").getByRole("button", { name: "Traction drive" }).press("Enter");
+    await expect(heading).toContainText("Traction drive");
+    await expect(heading).toBeFocused();
+  });
+
+  test("Delete removes the selected node, not while the focus is on another one", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("0x185");
+    await tabTo(page, "drive_status");
+    await page.keyboard.press("Enter");
+    await tabTo(page, "Statusword");
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".toast")).toContainText("press Enter to open this one first");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".node-editor h2")).toContainText("Statusword");
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".node-editor h2")).toContainText("drive_status");
+    await expect(page.locator(".node-editor").getByRole("button", { name: "Statusword" })).toHaveCount(0);
+    // With the mouse the focus left on a name in the tree does not matter
+    await tree(page).getByRole("button", { name: "drive_status", exact: true }).click();
+    await page.locator('.bg-cell[title="bit 16"]').click();
+    await expect(page.locator(".node-editor h2")).toContainText("Velocity actual value");
+    await page.keyboard.press("Delete");
+    await expect(page.locator(".node-editor").getByRole("button", { name: "Velocity actual value" })).toHaveCount(0);
   });
 });
 
 test.describe("a map with floats of implied length", () => {
   test.use({ files: { "vehicle-can.yaml": "examples/vehicle-can.yaml" }, open: "vehicle-can.yaml" });
 
+  test("a switched signal is shown with the signals sent together with it, whatever selector value the frame shows (#165)", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "BMS", "bms_cells");
+    await page.locator(".mux-bar").getByRole("button", { name: "CELLS_1_3" }).click();
+    await page.locator(".node-editor tr.clickable").filter({ hasText: "cell_4" }).click();
+    await expect(page.locator(".bitgrid .bg-label.mine").first()).toHaveText("cell_4");
+    await expect(page.locator(".mux-bar")).toHaveCount(0);
+    // The choice made in the frame is still there
+    await page.getByRole("button", { name: "Back to frame" }).click();
+    await expect(page.locator(".mux-bar").getByRole("button", { name: "CELLS_1_3" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  for (const width of [900, 1024]) {
+    test(`the form and the list of a 64-byte frame are one click from its layout, and back: ${width}`, async ({ page, editor }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openEditor(page, editor);
+      await page.getByRole("searchbox").fill("log_record");
+      await tree(page).getByRole("button", { name: "log_record" }).click();
+      const layout = page.locator(".layout-head");
+      const form = page.locator(".insp");
+      const list = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Signals/ }) });
+      await layout.getByRole("button", { name: "Signals" }).click();
+      await expect(list.getByRole("button", { name: "payload" })).toBeInViewport();
+      await list.getByRole("button", { name: "Layout" }).click();
+      await expect(page.locator('.bg-cell[title="bit 0"]')).toBeInViewport();
+      // Next to the layout there is nothing to go back to
+      await expect(form.getByRole("button", { name: "Layout" })).toBeHidden();
+      await layout.getByRole("button", { name: "Signals" }).click();
+      const scroll = () => page.locator(".content").evaluate((e) => e.scrollTop);
+      const at = await scroll();
+      await list.getByRole("button", { name: "payload" }).click();
+
+      // The links are there from the keyboard too; the next Tab goes on from the title of the section
+      await layout.getByRole("button", { name: "Properties" }).press("Enter");
+      await expect(form.locator(".insp-title")).toBeFocused();
+      await expect(field(page, "Identifier")).toBeInViewport();
+      await form.getByRole("button", { name: "Layout" }).press("Enter");
+      await expect(page.locator('.bg-cell[title="bit 64"]')).toBeInViewport();
+      await layout.getByRole("button", { name: "Properties" }).click();
+      await form.getByRole("button", { name: "Back to frame" }).click();
+      await expect(page.locator(".node-editor h2")).toContainText("log_record");
+      await expect.poll(scroll).toBe(at);
+    });
+  }
+
+  test("beside the layout the form needs no link, and a drag in a scrolled layout does not move it", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("payload");
+    await tree(page).getByRole("button", { name: "payload" }).click();
+    await expect(page.locator(".insp-title")).toBeInViewport();
+    await expect(page.locator(".jumps button:visible")).toHaveCount(0);
+    await page.setViewportSize({ width: 900, height: 800 });
+    await page.locator(".content").evaluate((e) => { e.scrollTop = 420; });
+    await expect(page.locator(".layout-head").getByRole("button", { name: "Back to frame" })).toBeVisible();
+    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    const y = async () => (await cell(136).boundingBox())!.y;
+    const before = await y();
+    await cell(120).hover();
+    await page.mouse.down();
+    await cell(136).hover();
+    expect(await y()).toBe(before);
+    await page.mouse.up();
+    await expect(cell(136)).toHaveClass(/\bselected\b/);
+    expect(await y()).toBe(before);
+    // The page itself never scrolls, only its content
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+  });
+
   test("a float changed to an enum keeps its position and the layouts stay", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "BMS", "bms_status", "pack_voltage");
     await page.getByRole("combobox", { name: "Encoding" }).selectOption("enum");
-    await expect(page.getByText("✓ map is valid")).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Frame layout/ })).toBeVisible();
+    await expect(page.getByText("Map is valid")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Position in the frame" })).toBeVisible();
     await expect(page.getByLabel("Length, bits")).toHaveValue("32");
     await page.getByRole("combobox", { name: "Encoding" }).selectOption("number");
     await expect(page.getByLabel("Length, bits")).toHaveValue("32");
-    await expect(page.getByText("✓ map is valid")).toBeVisible();
+    await expect(page.getByText("Map is valid")).toBeVisible();
   });
 });
 
@@ -261,7 +624,7 @@ test.describe("a map with a table of value_tables in an included file", () => {
 
   test("a signal shows the values of its named table, which opens in the YAML tab (#143)", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "CAB · Cab controller", "Cab controls", "PTO request");
+    await select(page, "Cab controller", "Cab controls", "PTO request");
     const card = page.locator("section.card", { hasText: "Values from table “switch_states”" });
     await expect(card).toBeVisible();
     // The values come from powertrain.yaml, read-only
@@ -273,7 +636,8 @@ test.describe("a map with a table of value_tables in an included file", () => {
     await expect(card).toContainText("used by signals and flags: 3");
     await card.getByRole("button", { name: "Open in YAML" }).click();
     await expect(page.locator(".gutter .in-node, textarea").first()).toBeVisible();
-    await expect(page.getByText("powertrain.yaml").first()).toBeVisible();
+    // The YAML tab opens on the included file: it is the selected one in the file picker
+    await expect(page.getByRole("combobox").filter({ has: page.locator('option[value="powertrain.yaml"]') })).toHaveValue("powertrain.yaml");
   });
 });
 
@@ -292,18 +656,35 @@ test.describe("the start screen", () => {
     const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
     writeFileSync(join(editor.dir, "broken.yaml"), broken);
     await page.goto(editor.url);
-    await page.getByRole("button", { name: "Open…" }).click();
+    await page.getByRole("button", { name: /^Open/ }).click();
     await page.getByText("broken.yaml").dblclick();
     const message = page.locator(".diag-panel li.error").filter({ hasText: "number-comma" });
     await expect(message).toBeVisible();
     await message.click();
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
+  });
+
+  test("a message of a collapsed frame group moves to the group, and then to the device", async ({ page, editor }) => {
+    const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
+    writeFileSync(join(editor.dir, "broken.yaml"), broken);
+    await page.goto(editor.url);
+    await page.getByRole("button", { name: /^Open/ }).click();
+    await page.getByText("broken.yaml").dblclick();
+    await expect(page.locator(".diag-panel li.error").first()).toBeVisible();
+    const device = tree(page).locator(".tree-row", { hasText: "Pump" }).first();
+    await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // the device is closed: the frame's message is on it
+    await device.click();
+    const group = tree(page).locator(".tree-group.tx");
+    await expect(group.locator(".tbadge")).toHaveCount(0);                    // the frame is visible with its own icon
+    await group.getByRole("button").click();                                    // collapse the group
+    await expect(group.locator(".tbadge.error")).toBeVisible();               // the message moved to the group
+    await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // and to the device
   });
 
   test("a DBC file is imported as a map next to it (#128)", async ({ page, editor }) => {
     execFileSync(mapcan, ["export", "dbc", join(repo, "examples", "minimal.yaml"), "-o", join(editor.dir, "demo.dbc")]);
     await page.goto(editor.url);
-    await page.getByRole("button", { name: "Import DBC…" }).click();
+    await page.getByRole("button", { name: /^Import DBC/ }).click();
     await expect(page.getByRole("heading", { name: "Import DBC" })).toBeVisible();
     await page.getByText("demo.dbc").click();
     await page.getByRole("button", { name: "Import", exact: true }).click();
@@ -368,11 +749,23 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
   });
   const area = (page: Page, title: string) => page.locator("tbody").filter({ has: page.locator("tr.od-area", { hasText: title }) });
 
+  test("an object of the dictionary opens from the keyboard, and Esc returns to its name", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Drive");
+    await page.locator(".structure-tabs").first().getByRole("tab", { name: "Objects", exact: true }).click();
+    const name = page.locator(".od-table button.od-name").first();
+    const label = (await name.textContent())!;
+    await name.press("Enter");
+    await expect(page.locator(".node-editor h2")).toContainText(label);
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".od-table button.od-name").first()).toBeFocused();
+  });
+
   test("the bus lists its objects under the headings of the index areas, the standard ones with a tick", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Bus");
     await page.locator(".structure-tabs").first().getByRole("tab", { name: "Objects", exact: true }).click();
-    await expect(page.getByRole("heading", { name: /^Object dictionary Bus/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Bus/ })).toBeVisible();
     await expect.poll(() => indices(page)).toEqual(["0x100A", "0x1018", "0x2000"]);
     await expect(page.locator("tr.od-area").filter({ hasText: "Manufacturer area" })).toBeVisible();
     // A standard object not in the map: its tick puts it there
@@ -385,7 +778,7 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
     await area(page, "Standardized device profiles").getByRole("button", { name: "New object" }).click();
     await expect.poll(() => indices(page)).toEqual(["0x2000", "0x6000"]);
     await page.locator(".od-table .od-name", { hasText: /^object$/ }).click();
-    await expect(page.getByRole("heading", { name: /^Object object/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^object/ })).toBeVisible();
     await expect(page.getByRole("combobox", { name: /Data type/ })).toHaveValue("unsigned8");
   });
 
@@ -409,7 +802,7 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
     await openEditor(page, editor);
     await select(page, "Drive");
     await page.locator(".structure-tabs").first().getByRole("tab", { name: "Objects", exact: true }).click();
-    await expect(page.getByRole("heading", { name: /^Object dictionary Drive/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Drive/ })).toBeVisible();
     await expect(page.locator("tr.od-area")).toHaveCount(5);
     await expect.poll(() => indices(page)).toEqual(["0x100A", "0x1018", "0x2000", "0x2100"]);
     const own = page.locator("tr.od-obj").filter({ hasText: "instead of the bus's" });

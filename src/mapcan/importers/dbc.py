@@ -120,7 +120,8 @@ def _signal(s, warnings: list[str], where: str) -> CommentedMap:
         # initial in the map is a physical value (for a signal with a table cantools gives the value's name)
         raw = float(s.raw_initial)
         out["initial"] = _num(raw if encoding == "enum" else raw * s.scale + s.offset)
-    spn = _attr(s, "SPN")
+    # cantools 45 and newer give the SPN as a field of the signal, older ones only as the attribute
+    spn = getattr(s, "spn", None) or _attr(s, "SPN")
     if spn:
         out["spn"] = int(spn)
     if s.is_multiplexer:

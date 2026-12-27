@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 // Table of enum values: value, name, description. Writes values[key] with set/rename_key operations.
 import { computed } from "vue";
 import { actions, toast } from "../store";
@@ -113,7 +114,7 @@ function remove(r: Row) {
             <div v-for="d in rowDiags(r)" :key="d.message" class="field-msg" :class="d.level">{{ d.message }}</div>
           </td>
           <td><input :value="r.description" :readonly="readonly" @change="setEntry(r, 'description', $event)" /></td>
-          <td v-if="!readonly" class="act"><button class="icon" :title="t('Delete')" @click="remove(r)">✕</button></td>
+          <td v-if="!readonly" class="act"><button class="icon" :title="t('Delete')" @click="remove(r)"><Icon name="close" /></button></td>
         </tr>
       </tbody>
     </table>

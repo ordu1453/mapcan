@@ -21,7 +21,7 @@ async function check(page: Page, screen: string): Promise<void> {
 
 test("the start screen", async ({ page, editor }) => {
   await page.goto(editor.url);
-  await expect(page.getByRole("button", { name: "Open…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Open/ })).toBeVisible();
   await check(page, "start screen");
 });
 
@@ -33,11 +33,15 @@ test.describe("a map", () => {
     await check(page, "document");
     const tree = page.locator("aside");
     // A click selects a frame (#146); its objects are in the frame's table, not in the tree
-    for (const label of ["PMP · Pump", "pump_state"]) await tree.getByText(label).first().click();
+    for (const label of ["Pump", "pump_state"]) await tree.getByText(label).first().click();
+    await check(page, "frame");
+    await page.getByRole("searchbox").fill("pressure");
+    await expect(tree.getByRole("button", { name: "pressure" })).toBeVisible();
+    await check(page, "search");
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).first().click();
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
     await check(page, "signal");
-    await page.getByRole("button", { name: "File ▾" }).click();
+    await page.getByRole("button", { name: "File menu" }).click();
     await page.getByRole("button", { name: "Open…" }).click();
     await check(page, "file dialog");
     await page.keyboard.press("Escape");

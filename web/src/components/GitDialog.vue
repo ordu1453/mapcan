@@ -81,12 +81,12 @@ async function submit() {
         <span v-else class="field-hint">{{ t("Optional.") }}</span>
       </label>
     </div>
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button @click="emit('close')">{{ t("Cancel") }}</button>
       <button class="primary" :disabled="!canSubmit" @click="submit">
         {{ mode === "commit" ? t("Commit") : t("Create tag") }}
       </button>
-    </div>
+    </template>
   </Modal>
 </template>

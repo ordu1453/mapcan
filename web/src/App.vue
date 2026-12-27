@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { api } from "./api";
 import { actions, store } from "./store";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import DiagnosticsPanel from "./components/DiagnosticsPanel.vue";
@@ -33,7 +32,7 @@ onMounted(async () => {
   if (store.state && !store.state.data) store.tab = "yaml";
   // First run: the author profile.
   askProfile();
-  void checkUpdate();
+  void actions.checkUpdate();
 });
 
 function askProfile() {
@@ -47,32 +46,6 @@ function askProfile() {
   }
 }
 
-const UPDATE_KEY = "mapcan-update-dismissed";
-
-async function checkUpdate() {
-  try {
-    const u = await api.update();
-    let dismissed = "";
-    try {
-      dismissed = localStorage.getItem(UPDATE_KEY) ?? "";
-    } catch {
-      /* storage is not available */
-    }
-    if (u.newer && u.latest !== dismissed) store.update = u;
-  } catch {
-    /* the update check does not matter for the work */
-  }
-}
-
-function dismissUpdate() {
-  try {
-    if (store.update?.latest) localStorage.setItem(UPDATE_KEY, store.update.latest);
-  } catch {
-    /* storage is not available */
-  }
-  store.update = null;
-}
-
 function keepMine() {
   store.fileChangedBanner = false;
 }
@@ -81,15 +54,6 @@ function keepMine() {
 <template>
   <div class="app">
     <TopBar @preview="preview = $event" @diff="openDiff()" />
-
-    <div v-if="store.update" class="update-banner">
-      {{ t("mapcan {latest} is available (you have {current}).",
-            { latest: store.update.latest, current: store.update.current }) }}
-      <a v-if="store.update.installer" class="button small primary-link" :href="store.update.installer"
-         target="_blank" rel="noopener">{{ t("Download installer") }}</a>
-      <a class="button small" :href="store.update.url" target="_blank" rel="noopener">{{ t("What's new") }}</a>
-      <button class="small" @click="dismissUpdate">{{ t("Hide") }}</button>
-    </div>
 
     <div v-if="store.fileChangedBanner && store.state" class="disk-banner">
       {{ t("{file} was modified on disk by another program.", { file: store.state.file }) }}

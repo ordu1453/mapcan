@@ -49,10 +49,10 @@ async function save() {
       </label>
     </div>
     <p v-if="error" class="banner error">{{ error }}</p>
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button @click="emit('close')">{{ t("Cancel") }}</button>
       <button class="primary" :disabled="saving" @click="save">{{ t("Save") }}</button>
-    </div>
+    </template>
   </Modal>
 </template>

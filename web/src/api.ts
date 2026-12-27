@@ -33,6 +33,9 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 export const api = {
   meta: () => call<Meta>("GET", "/api/meta"),
   update: () => call<UpdateInfo>("GET", "/api/update"),
+  updateDownload: () => call<UpdateInfo>("POST", "/api/update/download"),
+  updateCancel: () => call<UpdateInfo>("POST", "/api/update/cancel"),
+  updateApply: () => call<{ ok: boolean }>("POST", "/api/update/apply"),
   setUser: (u: { name: string; github: string | null }) => call<UserProfile>("PUT", "/api/user", u),
   list: (dir = "", kind: "yaml" | "dbc" = "yaml") =>
     call<FsList>("GET", `/api/fs/list?dir=${encodeURIComponent(dir)}&kind=${kind}`),

@@ -68,10 +68,10 @@ async function submit() {
         </label>
       </div>
     </template>
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button @click="emit('close')">{{ t("Cancel") }}</button>
       <button class="primary" :disabled="!canSubmit" @click="submit">{{ t("Publish") }}</button>
-    </div>
+    </template>
   </Modal>
 </template>

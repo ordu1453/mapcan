@@ -168,7 +168,7 @@ src/mapcan/
   diff.py                   map version comparison, changelog
   lsp/                      language server for the editors
   launcher.py               mapcan app: window, single instance, port selection
-  updates.py                new version check on GitHub Releases
+  updates.py                new version check on GitHub Releases; background download and checked install
   web/                      web editor: FastAPI, YAML operations, built UI (static/)
   templates/                document templates (pdf/ — Typst)
   fonts/                    PT Sans, PT Serif (OFL)

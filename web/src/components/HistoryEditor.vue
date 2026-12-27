@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 // Revision history (document.history): the list of entries or the changes of one entry.
 import { computed, ref } from "vue";
 import { addRevision } from "../edit";
 import type { FieldDef } from "@mapcan/forms";
-import { getAt, HISTORY_PATH, txt } from "../model";
-import { actions, lang, store } from "../store";
+import { getAt } from "../model";
+import { actions, store } from "../store";
 import type { Path } from "../types";
 import FieldInput from "./FieldInput.vue";
+import RevisionTimeline from "./RevisionTimeline.vue";
 import { t } from "../i18n";
 
 const props = defineProps<{ path: Path }>();
@@ -59,7 +61,7 @@ async function addChange() {
         <span v-if="!readonly" class="history-change-act">
           <button class="icon" :title="t('Move up')" :disabled="i === 0" @click="moveChange(i, -1)">↑</button>
           <button class="icon" :title="t('Move down')" :disabled="i === changes.length - 1" @click="moveChange(i, 1)">↓</button>
-          <button class="icon danger" :title="t('Delete item')" @click="removeChange(i)">✕</button>
+          <button class="icon danger" :title="t('Delete item')" @click="removeChange(i)"><Icon name="close" /></button>
         </span>
       </div>
       <p v-if="!changes.length" class="muted">{{ t("No changes yet.") }}</p>
@@ -70,32 +72,16 @@ async function addChange() {
     </div>
   </section>
 
-  <!-- The whole history -->
-  <section v-else class="card">
-    <h3>
-      {{ t("Entries") }} <span class="muted">{{ history.length }}</span>
-      <span v-if="!readonly && history.length" class="card-actions">
-        <button class="small" @click="addRevision">+ {{ t("Entry") }}</button>
-      </span>
-    </h3>
-    <table v-if="history.length" class="list">
-      <thead><tr><th>{{ t("Version") }}</th><th>{{ t("Date") }}</th><th>{{ t("Author") }}</th><th>{{ t("Changes") }}</th></tr></thead>
-      <tbody>
-        <tr v-for="(h, i) in history" :key="i" class="clickable" @click="actions.select([...HISTORY_PATH, i])">
-          <td class="mono">{{ h.version }}</td><td>{{ h.date }}</td>
-          <td>
-            {{ h.author }}
-            <a v-if="h.github" class="mono gh" :href="`https://github.com/${h.github}`" target="_blank" rel="noopener"
-               @click.stop>@{{ h.github }}</a>
-          </td>
-          <td><ul class="plain"><li v-for="(c, k) in h.changes ?? []" :key="k">{{ txt(c, lang) }}</li></ul></td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-else class="muted">{{ t("No entries yet.") }}</p>
-    <p v-if="!readonly" class="muted">
-      {{ t("Add an entry with “+ Entry” or build one from the differences in “Compare versions” → “Add to history”.") }}
-    </p>
-    <button v-if="!readonly && !history.length" class="primary" @click="addRevision">{{ t("+ First entry") }}</button>
+  <!-- The whole history: a timeline, or what an empty history is for -->
+  <section v-else-if="history.length" class="card">
+    <RevisionTimeline :entries="history" />
+  </section>
+  <section v-else class="card empty-state">
+    <div class="es-icon">
+      <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 4.8V8l2.2 1.4" /></svg>
+    </div>
+    <h4>{{ t("No revisions yet") }}</h4>
+    <p class="muted">{{ t("Add an entry with “+ Entry” or build one from the differences in “Compare versions” → “Add to history”.") }}</p>
+    <button v-if="!readonly" class="primary" @click="addRevision">{{ t("+ First entry") }}</button>
   </section>
 </template>

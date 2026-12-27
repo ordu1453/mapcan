@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { actions, store, viewData, toast } from "../store";
 import { getAt, isCanopen } from "../model";
 import { effectiveStructure, structureNames, TEMPLATES } from "../structures";
 import { withSdo } from "../od";
 import type { Op, Path } from "../types";
 import { t } from "../i18n";
+import Icon from "./Icon.vue";
 
 const props = defineProps<{ owner: Path; active: string }>();
 const emit = defineEmits<{ select: [name: string] }>();
 const adding = ref(false);
+const more = ref(false);
+const closeMore = () => { more.value = false; };
+onMounted(() => window.addEventListener("click", closeMore));
+onBeforeUnmount(() => window.removeEventListener("click", closeMore));
 const name = ref("");
 const kind = ref("enum");
 const bus = computed(() => getAt(viewData.value, props.owner.slice(0, 2)));
@@ -49,22 +54,29 @@ async function add() {
 </script>
 
 <template>
-  <!-- Tabs as in Windows: Properties on the left, then "+" and the structures on the right; the active tab joins the card below -->
+  <!-- A segmented switch: Overview, Objects and the structures; "Structure" adds one, the "..." menu removes the open one -->
   <div class="structure-nav">
-    <nav class="structure-tabs" role="tablist" :aria-label="t('Structures')">
-      <span class="tab" :class="{ active: !active }">
-        <button class="tab-label" role="tab" :aria-selected="!active" @click="emit('select', '')">{{ t("Properties") }}</button>
-      </span>
+    <div class="structure-bar">
+      <nav class="structure-tabs" role="tablist" :aria-label="t('Structures')">
+        <button class="tab" role="tab" :data-l="t('Overview')" :class="{ active: !active }" :aria-selected="!active" @click="emit('select', '')">{{ t("Overview") }}</button>
+        <button v-for="n in names" :key="n" class="tab" role="tab" :data-l="title(n)" :class="{ active: active === n }" :aria-selected="active === n"
+                @click="emit('select', n)">{{ title(n) }}</button>
+      </nav>
+      <button v-if="!readonly" class="tab-add" :class="{ active: adding }" :aria-expanded="adding" @click="adding = !adding">
+        <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ t("Structure") }}
+      </button>
       <span class="spacer" />
-      <button v-if="!readonly" class="tab-add" :class="{ active: adding }" :aria-label="t('Add structure')"
-              :title="t('Add structure')" @click="adding = !adding">+</button>
-      <span v-for="n in names" :key="n" class="tab" :class="{ active: active === n }">
-        <button class="tab-label" role="tab" :aria-selected="active === n" @click="emit('select', n)">{{ title(n) }}</button>
-        <button v-if="!readonly" class="tab-close" :disabled="locked(n)"
-                :title="locked(n) ? t('Unlock the bus entries before removing this structure.') : t('Remove structure')"
-                :aria-label="t('Remove structure')" @click.stop="remove(n)">×</button>
-      </span>
-    </nav>
+      <div v-if="!readonly" class="menu">
+        <button class="icon" :disabled="!active" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="more" @click.stop="more = !more">
+          <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
+        </button>
+        <div v-if="more" class="dropdown" role="menu" @click="more = false">
+          <button role="menuitem" class="dd-icon" :disabled="locked(active)"
+                  :title="locked(active) ? t('Unlock the bus entries before removing this structure.') : undefined"
+                  @click="remove(active)"><Icon name="trash" />{{ t("Remove structure") }}</button>
+        </div>
+      </div>
+    </div>
     <form v-if="adding" class="structure-add" @submit.prevent="add">
       <input v-model="name" :aria-label="t('Identifier')" :placeholder="t('Identifier')" list="structure-presets" />
       <datalist id="structure-presets"><option v-for="n in (isCanopen(bus) ? ['states', 'eec', 'objects', 'warnings', 'fault', 'mode'] : [])" :key="n" :value="n" /></datalist>

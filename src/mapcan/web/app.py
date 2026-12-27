@@ -543,7 +543,7 @@ def _remote_error(e: HTTPException, upstream: str | None) -> Exception:
 def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
                cwd: Path | None = None, readonly: bool | None = None, *,
                check_updates: bool = False, instance_token: str | None = None,
-               on_activate: Callable[[], None] | None = None,
+               on_activate: Callable[[], None] | None = None, on_quit: Callable[[], None] | None = None,
                allowed_hosts: Collection[str] | None = None, auth_token: str | None = None,
                mode: str = "serve") -> FastAPI:
     """The editor application.
@@ -554,6 +554,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
     ``check_updates``: answer /api/update with information from GitHub Releases;
     ``instance_token`` allows /api/instance/activate (mapcan run again
     passes the file to the running instance), ``on_activate`` brings the window to the front;
+    ``on_quit`` closes the app window without asking (the editor updates itself and restarts);
     ``mode``: "app" (the app window) or "serve" (for a bug report).
     """
     hub = Hub()
@@ -642,12 +643,40 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
     async def get_meta() -> dict:
         return wsp.meta()
 
+    can_apply = mode == "app" and on_quit is not None
+    first_check = [True]       # the first check after the editor starts asks GitHub; page reloads use the day's cache
+
     @app.get("/api/update")
     async def get_update() -> dict:
         if not check_updates:
-            return {"current": __version__, "latest": None, "newer": False,
-                    "url": updates.RELEASES_URL, "installer": None}
-        return await run_in_threadpool(updates.check)
+            return updates.payload(updates.empty(), can_apply=False)
+        use_cache, first_check[0] = not first_check[0], False
+        result = await run_in_threadpool(updates.check, 4.0, use_cache)
+        return updates.payload(result, can_apply=can_apply)
+
+    @app.post("/api/update/download")
+    async def update_download() -> dict:
+        if not check_updates:
+            raise AppError(409, "update-unavailable", _("update checks are turned off"))
+        result = await run_in_threadpool(updates.check, 4.0, False)     # fresh: the cache may lack the checksum file
+        payload = updates.payload(result, can_apply=can_apply)
+        if not result["newer"] or payload["kind"] != "installer" or not result["installer"]:
+            raise AppError(409, "update-unavailable", _("there is no installer to update to"))
+        updates.UPDATER.start(result)
+        return updates.payload(result, can_apply=can_apply)
+
+    @app.post("/api/update/cancel")
+    async def update_cancel() -> dict:
+        await run_in_threadpool(updates.UPDATER.cancel)
+        return updates.payload(await run_in_threadpool(updates.check), can_apply=can_apply)
+
+    @app.post("/api/update/apply")
+    async def update_apply() -> dict:
+        if not can_apply or not updates.UPDATER.apply():
+            raise AppError(409, "update-not-ready", _("the update is not downloaded yet"))
+        # After the response is sent: the window closes, then the installer starts (see launcher.run)
+        asyncio.get_running_loop().call_later(0.3, on_quit)
+        return {"ok": True}
 
     @app.post("/api/instance/activate")
     async def activate(body: ActivateBody) -> dict:

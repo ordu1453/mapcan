@@ -2,6 +2,7 @@
 
 import { actions, askText, includedPath, lang, resolvedFrames, store, toast, viewData } from "./store";
 import { allFrameNames, freeByte, getAt, HISTORY_PATH, isCanopen, nodeKind, pathKey, txt, uniqueName, type Data, type NodeKind } from "./model";
+import { focusElsewhere } from "./nav";
 import type { Op, Path } from "./types";
 import { t } from "./i18n";
 import { dictionary, newSdoFrames } from "./od";
@@ -399,13 +400,17 @@ export async function removeSelected(): Promise<boolean> {
 export function installDeleteShortcut(): void {
   window.addEventListener("keydown", (e) => {
     if (e.key !== "Delete" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-    const t = e.target as HTMLElement;
-    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+    const el = e.target as HTMLElement;
+    if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable)) return;
     if (document.querySelector(".modal-backdrop") || !store.state?.data || store.state.readonly || store.busy) return;
     if (store.tab !== "editor") return;
     const path = store.selected;
     if (path.length < 2 || typeof path[path.length - 1] !== "number" || store.selectedSender) return;
     e.preventDefault();
+    if (focusElsewhere()) {
+      toast(t("Delete removes the open node: press Enter to open this one first."), "info");
+      return;
+    }
     void removeSelected();
   });
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { t } from "../i18n";
 
@@ -23,9 +24,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <header>
         <h3>{{ title }}</h3>
         <slot name="actions" />
-        <button class="icon" :title="t('Close (Esc)')" @click="emit('close')">✕</button>
+        <button class="icon" :title="t('Close (Esc)')" @click="emit('close')"><Icon name="close" /></button>
       </header>
       <div class="modal-body"><slot /></div>
+      <footer v-if="$slots.footer" class="modal-foot"><slot name="footer" /></footer>
     </div>
   </div>
 </template>

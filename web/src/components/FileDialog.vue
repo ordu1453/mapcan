@@ -4,9 +4,11 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { api } from "../api";
 import { actions, store, toast } from "../store";
 import type { FsEntry, FsList } from "../types";
+import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
 import { DOC_LANGUAGES, N_, t } from "../i18n";
 import { hasNativeDialog, nativePick } from "../native";
+import { shortDir } from "../paths";
 
 const props = defineProps<{ mode: "open" | "new" | "saveas" | "example" | "import" }>();
 const emit = defineEmits<{ close: [] }>();
@@ -135,13 +137,13 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
         <h4>{{ t("Recent") }}</h4>
         <button v-for="r in store.meta.recent" :key="r.path" class="fd-recent-item" :disabled="!r.exists"
                 :title="r.path" @click="openRecent(r.path)">
-          <b>{{ r.name }}</b><span class="muted">{{ r.exists ? r.dir : t("file not found") }}</span>
+          <b>{{ r.name }}</b><span class="muted">{{ r.exists ? shortDir(r.dir) : t("file not found") }}</span>
         </button>
       </aside>
 
       <section class="fd-main">
         <div class="fd-nav">
-          <button class="icon" :title="t('Up')" :disabled="!listing?.parent" @click="go(listing!.parent!)">↑</button>
+          <button class="icon" :title="t('Up')" :aria-label="t('Up')" :disabled="!listing?.parent" @click="go(listing!.parent!)"><Icon name="up" /></button>
           <select v-if="listing?.drives.length" class="fd-drive" :aria-label="t('Drive')" @change="go(($event.target as HTMLSelectElement).value)">
             <option v-for="d in listing.drives" :key="d" :value="d" :selected="listing.dir.toUpperCase().startsWith(d)">{{ d }}</option>
           </select>
@@ -210,13 +212,13 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
             </p>
           </template>
         </div>
-        <div class="fd-actions">
-          <span class="muted mono fd-target">{{ mode === "import" && name.trim() ? importTarget : fullPath }}</span>
-          <button v-if="canBrowse" :disabled="store.busy" :title="t('Choose with the system file dialog')" @click="browse">{{ t("Browse…") }}</button>
-          <button @click="emit('close')">{{ t("Cancel") }}</button>
-          <button class="primary" :disabled="!name.trim() || store.busy" @click="submit">{{ t(ACTION[mode]) }}</button>
-        </div>
       </section>
     </div>
+    <template #footer>
+      <span class="note">{{ mode === "import" && name.trim() ? importTarget : fullPath }}</span>
+      <button v-if="canBrowse" :disabled="store.busy" :title="t('Choose with the system file dialog')" @click="browse">{{ t("Browse…") }}</button>
+      <button @click="emit('close')">{{ t("Cancel") }}</button>
+      <button class="primary" :disabled="!name.trim() || store.busy" @click="submit">{{ t(ACTION[mode]) }}</button>
+    </template>
   </Modal>
 </template>

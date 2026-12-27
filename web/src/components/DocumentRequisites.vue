@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 // Styling and requisites of the document: logo, designation, signatures (the ESKD title block),
 // "APPROVED" / "AGREED". All of them but the organization are print details, in document.print.
 import { computed, ref } from "vue";
@@ -152,7 +153,7 @@ function removeAgree(i: number) {
           <tr v-for="(p, i) in agree" :key="i">
             <td><input :value="p.position ?? ''" :readonly="readonly" @change="setAgree(i, 'position', $event)" /></td>
             <td><input :value="p.name" :readonly="readonly" @change="setAgree(i, 'name', $event)" /></td>
-            <td v-if="!readonly" class="act"><button class="icon" :title="t('Delete')" @click="removeAgree(i)">✕</button></td>
+            <td v-if="!readonly" class="act"><button class="icon" :title="t('Delete')" @click="removeAgree(i)"><Icon name="close" /></button></td>
           </tr>
         </tbody>
       </table>

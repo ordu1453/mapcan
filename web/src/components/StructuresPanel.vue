@@ -7,6 +7,8 @@ import { hex } from "../bits";
 import { parseInteger } from "@mapcan/forms";
 import type { Path } from "../types";
 import { t } from "../i18n";
+import Icon from "./Icon.vue";
+import HelpTip from "./HelpTip.vue";
 
 const props = defineProps<{ owner: Path; name: string }>();
 const bus = computed(() => getAt(viewData.value, props.owner.slice(0, 2)));
@@ -18,6 +20,13 @@ const readonly = computed(() => !!store.state?.readonly);
 const code = ref("");
 const newName = ref("");
 const newDescription = ref("");
+const kindLocked = computed(() => readonly.value || (isDevice.value && !!bus.value?.structures?.[props.name]));
+// The notes of the card live in one help tip next to the fields instead of two lines of gray text
+const help = computed(() => [
+  t("Bus entries are inherited. Devices may exclude unlocked entries; locked entries are mandatory."),
+  props.name === "states" ? t("CANopen NMT states (CiA 301). Select the states used by your devices.") : "",
+  props.name === "eec" ? t("16-bit EMCY error codes (CiA 301). Add device-specific codes as needed.") : "",
+].filter(Boolean).join(" "));
 const rows = computed(() => {
   const deviceValues = isDevice.value ? {} : Object.assign({}, ...(bus.value?.devices ?? [])
     .map((d: { structures?: Record<string, ValueStructure> }) => d.structures?.[props.name]?.values ?? {}));
@@ -83,25 +92,25 @@ function toggleDevice(di: number, row: Row, on: boolean) {
 </script>
 
 <template>
-  <section class="card">
-    <h3>{{ effective?.title === 'States' ? t('States') : effective?.title || name }}</h3>
-    <div class="structure-add">
+  <section class="card structure-card">
+    <div class="structure-head">
       <label class="field"><span class="field-label">{{ t("Title") }}</span>
         <input :value="effective?.title || name" :disabled="readonly" @change="save({ title: ($event.target as HTMLInputElement).value })" />
       </label>
-      <label class="field"><span class="field-label">{{ t("Structure type") }}</span>
-        <select :value="effective?.kind" :disabled="readonly || (isDevice && !!bus.structures?.[name])"
-                @change="save({ kind: ($event.target as HTMLSelectElement).value as 'enum' | 'bitmask' })">
-          <option value="enum">{{ t("Enumeration") }}</option><option value="bitmask">{{ t("Bit mask") }}</option>
-        </select>
-      </label>
+      <div class="field">
+        <span class="field-label">{{ t("Structure type") }}</span>
+        <div class="seg" role="group" :aria-label="t('Structure type')">
+          <button type="button" class="seg-btn" :class="{ active: effective?.kind === 'enum' }" :aria-pressed="effective?.kind === 'enum'"
+                  :disabled="kindLocked" @click="save({ kind: 'enum' })">{{ t("Enumeration") }}</button>
+          <button type="button" class="seg-btn" :class="{ active: effective?.kind === 'bitmask' }" :aria-pressed="effective?.kind === 'bitmask'"
+                  :disabled="kindLocked" @click="save({ kind: 'bitmask' })">{{ t("Bit mask") }}</button>
+        </div>
+      </div>
+      <HelpTip class="structure-help" :text="help" />
     </div>
-    <p class="muted">{{ t("Bus entries are inherited. Devices may exclude unlocked entries; locked entries are mandatory.") }}</p>
-    <p v-if="name === 'states'" class="muted">{{ t("CANopen NMT states (CiA 301). Select the states used by your devices.") }}</p>
-    <p v-if="name === 'eec'" class="muted">{{ t("16-bit EMCY error codes (CiA 301). Add device-specific codes as needed.") }}</p>
     <div class="od-scroll">
       <table class="list structure-values">
-        <thead><tr><th>{{ t("Include in the map") }}</th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th>{{ t("Locked") }}</th>
+        <thead><tr><th class="ic" :title="t('Include in the map')" :aria-label="t('Include in the map')"><Icon name="check" /></th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th class="ic" :title="t('Locked')" :aria-label="t('Locked')"><Icon name="lock" /></th>
           <template v-if="!isDevice"><th v-for="(d, di) in bus.devices ?? []" :key="di">{{ deviceLabel(d, lang) }}</th></template>
         </tr></thead>
         <tbody><tr v-for="row in rows" :key="row.key">
