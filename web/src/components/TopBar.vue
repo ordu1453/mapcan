@@ -10,7 +10,7 @@ import Icon from "./Icon.vue";
 
 const emit = defineEmits<{ preview: [fmt: "html" | "pdf" | "md"]; diff: [] }>();
 
-type Menu = "file" | "export" | "git" | "save" | "update" | "user" | "more";
+type Menu = "file" | "export" | "git" | "update" | "user" | "more";
 const menu = ref<Menu | null>(null);
 const theme = ref<string>(localStorage.getItem("mapcan-theme") ?? "auto");
 const hasMap = computed(() => !!store.state);
@@ -173,12 +173,11 @@ onBeforeUnmount(() => {
 <template>
   <header class="topbar">
     <div class="tb-left">
-    <!-- The file menu is behind the logo: the version, new, open, recent, save as, close -->
+    <span class="brand" :title="`mapcan ${store.meta?.version ?? ''}`"><BrandMark /></span>
+    <!-- File: the version, new, open, recent, save as, close -->
     <div class="menu">
-      <button class="brandbtn" :title="`mapcan ${store.meta?.version ?? ''}`" :aria-label="t('File menu')" aria-haspopup="menu"
-              :aria-expanded="menu === 'file'" @click.stop="toggle('file')">
-        <BrandMark />
-        <Icon name="chev" class="chev" />
+      <button class="ob" aria-haspopup="menu" :aria-expanded="menu === 'file'" @click.stop="toggle('file')">
+        {{ t("File") }}<Icon name="chev" class="chev" />
       </button>
       <div v-if="menu === 'file'" class="dropdown left" @click="menu = null">
         <div class="dd-head">
@@ -204,8 +203,27 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
+      <!-- The open file: its name, the refresh and the state. "Not saved" keeps its place, so nothing moves with an edit -->
       <template v-if="hasMap">
-      <span class="vsep opt-hist" />
+      <div class="docfile">
+        <span class="mono nm" :title="store.state?.path">{{ store.state?.file }}</span>
+        <button class="ib opt-refresh" :class="{ attention: store.fileChangedBanner }" :disabled="store.busy"
+                :title="t('Refresh: reload the file from disk')" :aria-label="t('Refresh: reload the file from disk')"
+                @click="actions.reload()"><Icon name="refresh" /></button>
+        <span v-if="store.state?.readonly" class="state"><Icon name="eye" class="tiny" /> {{ t("view only") }}</span>
+        <span v-else class="state unsaved" :class="{ off: !store.state?.dirty }" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
+        <span v-if="!store.online" class="tag warn" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>
+      </div>
+
+      <div class="seg opt-seg" role="group">
+        <button :aria-pressed="store.tab === 'editor'" :disabled="!store.state?.data" @click="actions.setTab('editor')">{{ t("Editor") }}</button>
+        <button :aria-pressed="store.tab === 'yaml'" @click="actions.setTab('yaml')">YAML</button>
+      </div>
+      </template>
+    </div>
+
+    <div class="tb-right">
+      <template v-if="hasMap">
       <span class="ibgroup opt-hist">
         <button class="ib" :title="t('Undo (Ctrl+Z)')" :aria-label="t('Undo (Ctrl+Z)')" :disabled="!store.state?.can_undo || store.busy"
                 @click="actions.undo"><Icon name="undo" /></button>
@@ -213,29 +231,17 @@ onBeforeUnmount(() => {
                 @click="actions.redo"><Icon name="redo" /></button>
       </span>
 
-      </template>
-    </div>
-
-    <!-- The file and its repository in one pill in the middle -->
-    <div class="tb-center">
-      <div v-if="hasMap" class="docpill">
-        <Icon name="file" class="fileic" />
-        <span class="mono nm" :title="store.state?.path">{{ store.state?.file }}</span>
-        <span v-if="store.state?.readonly" class="state"><Icon name="eye" class="tiny" /> {{ t("view only") }}</span>
-        <span v-else-if="store.state?.dirty" class="state unsaved" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
-      <span v-if="!store.online" class="tag warn" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>
-
-        <span class="vsep" />
       <!-- Git: comparing versions of the map and working with the repository -->
       <div class="menu opt-git">
-        <button class="pill" :title="git?.available ? t(FILE_STATE[git.file ?? 'clean'])
+        <button class="ob" aria-haspopup="menu" :aria-expanded="menu === 'git'" :title="git?.available ? t(FILE_STATE[git.file ?? 'clean'])
                   : git?.reason === 'no-repo' ? t('The map folder is not in a git repository') : ''"
                 @click.stop="toggle('git')">
-          <Icon name="branch" />
-          <span class="mono git-name">{{ git?.available && git.branch ? git.branch : "Git" }}</span>
+          Git
+          <span v-if="git?.available && git.branch" class="mono git-name">{{ git.branch }}</span>
           <Icon v-if="gitPending" name="pencil" class="tiny pending" />
           <span v-if="git?.ahead" class="cnt"><Icon name="up" class="tiny" />{{ git.ahead }}</span>
           <span v-if="git?.behind" class="cnt"><Icon name="down" class="tiny" />{{ git.behind }}</span>
+          <Icon name="chev" class="chev" />
         </button>
         <div v-if="menu === 'git'" class="dropdown git-menu">
           <div v-if="git?.available" class="dd-head">
@@ -286,22 +292,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <button class="ib opt-refresh" :class="{ attention: store.fileChangedBanner }" :disabled="store.busy"
-              :title="t('Refresh: reload the file from disk')" :aria-label="t('Refresh: reload the file from disk')"
-              @click="actions.reload()"><Icon name="refresh" /></button>
-      </div>
-    </div>
-
-    <div class="tb-right">
-      <template v-if="hasMap">
-      <div class="seg opt-seg" role="group">
-        <button :aria-pressed="store.tab === 'editor'" :disabled="!store.state?.data" @click="actions.setTab('editor')">{{ t("Editor") }}</button>
-        <button :aria-pressed="store.tab === 'yaml'" @click="actions.setTab('yaml')">YAML</button>
-      </div>
-
       <div class="menu opt-export">
-        <button class="ob" :title="t('Export')" @click.stop="toggle('export')">
-          <Icon name="export" /><span class="exp-label">{{ t("Export") }}</span><Icon name="chev" class="chev" />
+        <button class="ob" aria-haspopup="menu" :aria-expanded="menu === 'export'" @click.stop="toggle('export')">
+          {{ t("Export") }}<Icon name="chev" class="chev" />
         </button>
         <div v-if="menu === 'export'" class="dropdown export-menu" @click="menu = null">
           <div class="dd-head"><div class="dd-ctx"><b>{{ t("Export") }}</b></div></div>
@@ -324,26 +317,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <!-- Save with a second action: save as, close -->
-      <span class="split" :class="{ clean: !store.state?.dirty }">
-        <button class="primary save"
-                :title="store.state?.dirty_files?.length
-                  ? t('Save (Ctrl+S): also {files}', { files: store.state.dirty_files.join(', ') }) : t('Save (Ctrl+S)')"
-                :disabled="!store.state?.dirty || store.state?.readonly || store.busy"
-                @click="actions.save()"><Icon name="save" /><span class="save-label">{{ t("Save") }}</span></button>
-        <span class="menu">
-          <button class="primary dd" :title="t('Save as…')" :aria-label="t('More saving options')" aria-haspopup="menu" @click.stop="toggle('save')">
-            <Icon name="chev" />
-          </button>
-          <div v-if="menu === 'save'" class="dropdown" @click="menu = null">
-            <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'saveas'"><Icon name="saveas" />{{ t("Save as…") }}<kbd>Ctrl+Shift+S</kbd></button>
-            <button class="dd-icon" @click="actions.closeFile()"><Icon name="close" />{{ t("Close map") }}</button>
-          </div>
-        </span>
-      </span>
+      <button class="save" :class="{ primary: store.state?.dirty }"
+              :title="store.state?.dirty_files?.length
+                ? t('Save (Ctrl+S): also {files}', { files: store.state.dirty_files.join(', ') }) : t('Save (Ctrl+S)')"
+              :disabled="!store.state?.dirty || store.state?.readonly || store.busy" @click="actions.save()">{{ t("Save") }}</button>
       </template>
 
-    <!-- A newer version: the chip, and a popover with what is new and what to do. Only the icon below 1600px -->
+    <!-- A newer version: the chip, and a popover with what is new and what to do. Only the icon below 1400px -->
     <div v-if="store.update" class="menu opt-update">
       <button class="pill update" :class="{ ready: updPhase === 'ready' || updPhase === 'ask', err: updPhase === 'error' }"
               :title="updTitle" :aria-label="updTitle" aria-haspopup="dialog" :aria-expanded="menu === 'update'"

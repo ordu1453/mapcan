@@ -101,7 +101,7 @@ for (const theme of ["light", "dark"] as const) {
         commit(editor, "minimal.yaml");
         await openEditor(page, editor);
         await open(page, "Pump");
-        await page.getByRole("button", { name: "File menu" }).click();
+        await page.getByRole("button", { name: "File", exact: true }).click();
         await expect(page.getByRole("button", { name: "Import DBC…" })).toBeVisible();
         await shot(page, theme, "menu-file");
         await page.getByRole("button", { name: "New map…" }).click();

@@ -1,6 +1,6 @@
 # Design
 
-**Status: in progress.** The editor uses the tokens below; the main parts are still those of 0.27.7 and change step by
+**Status: in progress.** The editor uses the tokens below; the top bar follows it; the other main parts are still those of 0.27.7 and change step by
 step ([Order of work](#order-of-work)). [Open decisions](#open-decisions) lists what has to be agreed first.
 
 This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
@@ -118,7 +118,8 @@ fewer elements.
 | Second menu on Save | **Simplify**: Save is one button; Save as and Close stay in File |
 | "Not saved" in words, SVG icons, More menu, update chip | **Keep** |
 
-Order: logo, File, file name and state, Editor / YAML; then undo, redo, Git, Export, Save, profile.
+Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo, Git, Export, Save, update, profile.
+"Not saved" keeps its place while the map is saved, so an edit moves nothing.
 
 ### Tree
 
@@ -168,7 +169,7 @@ Each step is a pull request of its own with screenshots before and after, in bot
    changes.
 2. **Tokens** (done)**.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects
    new ones.
-3. **Top bar.**
+3. **Top bar** (done)**.**
 4. **Tree.**
 5. **Page of a frame.**
 6. **The other pages, menus and dialogs.** Reka UI is decided here, by whether it removes code.

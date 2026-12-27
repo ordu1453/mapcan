@@ -25,7 +25,7 @@ mapcan app --browser                     # the same in a browser tab
 * **Updates.** Every time the editor starts it checks the
   [latest release](https://github.com/ordu1453/mapcan/releases/latest) (reloading the page within a day
   uses the saved answer, so GitHub is not asked again). When there is a newer
-  version, a chip appears in the top bar, right of **Save** (only the icon below 1600 px of width);
+  version, a chip appears in the top bar, right of **Save** (only the icon below 1400 px of width);
   its popover opens by itself once per version, shows the version and its size and links to **What's new**
   (the release page).
   With the Windows installer, **Download and update** downloads the installer in the background
@@ -63,7 +63,7 @@ overwriting) and opens; whatever the DBC cannot express is listed once it is ope
 
 The start screen has the three actions in a row (New map, Open, Import DBC) and, under them, the recent
 files and the bundled examples on two tabs: pick an example, choose where to save a copy, and it
-opens. The mapcan version is at the top of the **File** menu (the logo in the top bar), with a link to
+opens. The mapcan version is at the top of the **File** menu, with a link to
 what is new in it. **Report an issue** (in the profile menu, and as a link at the bottom of the start
 screen) opens a new GitHub issue with the versions of mapcan, the server's system and the browser
 filled in; the map itself is not sent.

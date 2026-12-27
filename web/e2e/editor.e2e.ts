@@ -463,6 +463,60 @@ test.describe("a map opened by mapcan serve", () => {
   });
 });
 
+test.describe("a map with a long file name, and a newer version of mapcan", () => {
+  const name = "traction-inverter-and-battery-interface-2026.yaml";
+  test.use({ files: { [name]: "examples/minimal.yaml" }, open: name });
+
+  for (const width of [1000, 1280]) {
+    test(`the main actions have words in one row, and an edit does not move them: ${width}`, async ({ page, editor }) => {
+      await page.route("**/api/update", (route) => route.fulfill({
+        json: { newer: true, latest: "99.0.0", current: "0.0.0", url: "", kind: "manual", can_apply: false, state: "idle", progress: 0 } }));
+      await page.setViewportSize({ width, height: 800 });
+      await openEditor(page, editor);
+      const bar = page.locator(".topbar");
+      const actions = ["File", "Export", "Save"].map((label) => bar.getByRole("button", { name: label, exact: true }));
+      for (const action of actions) await expect(action).toBeVisible();
+      await expect(bar.getByRole("button", { name: /^Git/ })).toBeVisible();
+      await expect(bar.locator(".pill.update")).toBeVisible();
+      expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+      const places = () => bar.locator("button:not(.dropdown *):visible").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().x)));
+      await expect(bar.getByText("offline")).toHaveCount(0);
+      const before = await places();
+      // In one row: nothing overlaps
+      expect(before).toEqual([...before].sort((a, b) => a - b));
+      await expect(bar.getByText("Not saved")).toBeHidden();
+      await select(page, "Pump");
+      await field(page, "Abbreviation").fill("PU");
+      await field(page, "Abbreviation").press("Enter");
+      await expect(bar.getByText("Not saved")).toBeVisible();
+      expect(await places()).toEqual(before);
+    });
+  }
+});
+
+test.describe("a long file name in a narrow window", () => {
+  const name = "traction-inverter-and-battery-interface-2026.yaml";
+  test.use({ files: { [name]: "examples/minimal.yaml" }, open: name });
+
+  test("nothing in the bar overlaps", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump");
+    await field(page, "Abbreviation").fill("PU");
+    await field(page, "Abbreviation").press("Enter");
+    const bar = page.locator(".topbar");
+    await expect(bar.getByText("Not saved")).toBeVisible();
+    for (const width of [999, 800, 681, 680, 601, 600, 420, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overlap = () => bar.locator("button:visible, .nm:visible, .state:visible").evaluateAll((all) => {
+        const boxes = all.map((el) => el.getBoundingClientRect());
+        return Math.max(...boxes.slice(1).map((box, i) => boxes[i].right - box.left));
+      });
+      await expect.poll(overlap, { message: `${width}px` }).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
 test.describe("a CANopen map with frames of other devices", () => {
   test.use({ files: { "canopen-node.yaml": "examples/canopen-node.yaml" }, open: "canopen-node.yaml" });
 

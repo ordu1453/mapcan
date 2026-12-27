@@ -48,17 +48,19 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 /* ------------------------------------------------------------------ layout */
 .app { display: flex; flex-direction: column; height: 100%; }
 .topbar {
-  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px;
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 16px;
   min-height: 52px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.tb-left, .tb-center, .tb-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.tb-right { justify-content: flex-end; }
+.tb-left, .tb-right { display: flex; align-items: center; gap: 8px; }
+.tb-left { min-width: 0; }
+.tb-right { flex: none; }
 .topbar .spacer { flex: 1; min-width: 0; }
 .topbar .i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.topbar .ob { gap: 4px; flex: none; }
 .topbar .i.chev { width: 12px; height: 12px; stroke-width: 1.8; color: var(--muted); }
 .topbar .i.tiny { width: 12px; height: 12px; }
 .topbar button:focus-visible, .topbar a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.brandbtn { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius); background: none; }
+.brand { display: inline-flex; flex: none; margin-right: 8px; }
 .ib {
   display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius);
   background: none; color: var(--muted);
@@ -67,16 +69,12 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 .ib.attention { color: var(--warning); }
 .ibgroup { display: inline-flex; gap: 2px; }
 .vsep { width: 1px; height: 20px; flex: none; background: var(--line); }
-.docpill {
-  display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 4px 0 12px; border: 1px solid var(--line-strong);
-  border-radius: var(--radius); background: var(--panel); min-width: 0;
-}
-.docpill .fileic { color: var(--muted); }
-.docpill .nm { max-width: 220px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docpill .state { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-s); color: var(--muted); white-space: nowrap; }
-.docpill .state.unsaved { color: var(--warning); }
-.docpill .pill { border: 0; min-height: 24px; height: 24px; padding: 0 8px; }
-.docpill .pill:hover { background: var(--hover); }
+/* The open file: plain text beside File; a long name is cut first */
+.docfile { display: flex; align-items: center; gap: 4px; min-width: 0; margin-left: 8px; }
+.docfile .nm { min-width: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docfile .state { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-right: 4px; font-size: var(--text-s); color: var(--muted); white-space: nowrap; }
+.docfile .state.unsaved { color: var(--warning); }
+.docfile .state.off { visibility: hidden; }
 .tag { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius); background: var(--hover); color: var(--muted); font-size: var(--text-s); white-space: nowrap; }
 .tag.warn { background: var(--warning-soft); color: var(--warning); }
 .seg { display: inline-flex; margin-left: 8px; padding: 2px; border-radius: var(--radius); background: var(--hover); }
@@ -87,20 +85,10 @@ input[readonly], textarea[readonly] { background: var(--bg); }
   display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 1px solid var(--line-strong);
   border-radius: var(--radius); background: none; white-space: nowrap;
 }
-.pill .cnt { display: inline-flex; align-items: center; gap: 2px; color: var(--warning); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
-.pill .pending { color: var(--warning); }
+.ob .cnt { display: inline-flex; align-items: center; gap: 2px; color: var(--warning); font-size: var(--text-s); font-variant-numeric: tabular-nums; }
+.ob .pending { color: var(--warning); }
+.ob .git-name { max-width: 140px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
 .ob { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; white-space: nowrap; }
-.split { display: inline-flex; }
-.split .menu { display: inline-flex; }
-.split .save { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: var(--radius) 0 0 var(--radius); font-weight: 600; }
-.split .dd {
-  display: inline-grid; place-items: center; width: 24px; height: 32px; padding: 0; border-radius: 0 var(--radius) var(--radius) 0;
-  border-left: 1px solid color-mix(in srgb, var(--accent-fg) 35%, transparent);
-}
-.split .dd .i { color: inherit; }
-.split.clean .primary { background: var(--panel); border-color: var(--line-strong); color: var(--fg); }
-.split.clean .primary:hover:not(:disabled) { background: var(--hover); border-color: var(--line-strong); }
-.split.clean .dd { border-left-color: var(--line-strong); }
 .avatar-btn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px 0 4px; border: 0; border-radius: var(--radius); background: none; }
 .avatar {
   display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--fg);
@@ -831,27 +819,21 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
   .tree-panel { border-right: none; border-bottom: 1px solid var(--line); }
 }
 
-/* The top bar shrinks step by step instead of wrapping (the pill in the middle stays centred): the Export label goes
-   first, then the Save label and the branch name, then history, refresh, Export and the profile move into "More",
-   and at the end the view switch and the repository */
-@media (max-width: 1320px) { .exp-label { display: none; } }
-@media (max-width: 1150px) { .save-label, .git-name { display: none; } .split .save { padding: 0 8px; } }
-@media (max-width: 1000px) {
-  .topbar { grid-template-columns: auto minmax(0, 1fr) auto; }   /* too narrow to keep the middle exactly centred */
-  .tb-center { justify-content: center; }
-  .topbar .brandmark-word { display: none; }
+/* The top bar shrinks step by step instead of wrapping: the branch goes first, then the word of the logo. Below 1000px
+   history, refresh, Export and the profile move into "More", then Git, and at the end the view switch */
+@media (max-width: 1200px) { .git-name { display: none; } }
+@media (max-width: 1100px) { .topbar .brandmark-word { display: none; } .brand { margin-right: 0; } }
+@media (max-width: 999px) {
   .opt-hist, .opt-refresh { display: none; }
   .menu.opt-export > .ob, .menu.opt-user > .avatar-btn { display: none; }
   .menu.opt-export, .menu.opt-user { position: static; }   /* the menus open under the bar, from "More" */
   .more { display: block; }
 }
 @media (max-width: 680px) {
-  .menu.opt-git > .pill { display: none; }
+  .menu.opt-git > .ob { display: none; }
   .menu.opt-git { position: static; }
-  .docpill .vsep { display: none; }
-  .docpill { padding-right: 16px; }
 }
-@media (max-width: 520px) { .opt-seg { display: none; } .docpill .nm { max-width: 120px; } }
+@media (max-width: 600px) { .topbar .opt-seg, .docfile .state.off { display: none; } }
 
 /* ------------------------------------------------------------------ file menu, profile, version */
 .brandmark { display: inline-flex; align-items: center; gap: 0.4em; font-size: var(--text-l); line-height: 1; }
@@ -1014,7 +996,7 @@ h2 .renamable.mono:not(.secondary) { font-size: var(--text-l); }
 .od-table th.od-dev { font-size: var(--text-s); font-weight: 600; }
 
 /* ------------------------------------------------------------------ update chip (TopBar.vue) */
-/* The chip is the same 28px pill as Git, in the accent: the icon, the ring and the percent always, the label from 1600px */
+/* The chip in the accent: the icon, the ring and the percent always, the label from 1400px */
 .pill.update { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); font-size: var(--text-s); font-weight: 600; }
 .pill.update:hover { background: var(--accent-soft); filter: brightness(0.97); }
 .pill.update.ready { background: var(--accent); color: var(--accent-fg); }
@@ -1023,9 +1005,7 @@ h2 .renamable.mono:not(.secondary) { font-size: var(--text-l); }
 .pill.update .pct { font-variant-numeric: tabular-nums; }
 .pill.update .ring { width: 14px; height: 14px; flex: none; position: relative; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 0) * 100%), var(--line-strong) 0); }
 .pill.update .ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent-soft); }
-/* Below 1600px the right side of the bar has no room for a label next to the file pill in the middle */
-@media (max-width: 1600px) { .pill.update .upd-label { display: none; } .pill.update { padding: 0 8px; } }
-@media (max-width: 1600px) { .pill.update .pct { margin-left: 0; } }
+@media (max-width: 1400px) { .pill.update .upd-label { display: none; } }
 
 /* The popover is a .dropdown: its position, border and shadow come from there */
 .update-pop button, .update-pop a { min-height: 0; }
