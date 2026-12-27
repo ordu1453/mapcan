@@ -257,9 +257,10 @@ button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width:
 
 /* ------------------------------------------------------------------ node editor */
 .node-editor { container: ne / inline-size; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
-.ne-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+/* The actions stay at the top right; a long heading wraps beside them */
+.ne-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
 .ne-head h2 { font-size: var(--text-xl); display: flex; align-items: center; gap: 8px; margin: 0; }
-.ne-id { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ne-id { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .ne-titlerow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 32px; }
 .ne-titlerow .cap-wrap { margin-bottom: 0; }
 /* The frame of a node page does not move between its tabs: the path line, the heading and the tabs keep their height,
@@ -274,7 +275,7 @@ button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width:
 .ne-head h2:focus { outline: none; }
 .ne-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--radius); }
 .ne-head .tag { font-weight: 400; }
-.ne-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.ne-actions { display: flex; gap: 4px; flex: none; }
 .crumbs { color: var(--muted); font-size: var(--text-s); min-height: 24px; }
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; margin-left: -4px; }
 .crumbs .sep { width: 12px; height: 12px; margin: 0 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--line-strong); }
