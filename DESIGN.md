@@ -1,0 +1,179 @@
+# Design
+
+**Status: draft.** The principles and tokens below are a proposal; nothing in the editor follows them yet.
+[Open decisions](#open-decisions) lists what has to be agreed first.
+
+This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
+checked against a rule and not against taste. How the code is organized is in [ARCHITECTURE.md](ARCHITECTURE.md);
+what each part of the editor does is in [docs/web.md](docs/web.md).
+
+## Why
+
+Versions 0.27.0 to 0.27.7 redesigned the editor. Search, keyboard access and validation messages got better. The
+main parts got harder to read: actions lost their labels, the tree takes twice the height, and the page of a frame
+has more controls around the bit layout. There was no written rule to weigh one against the other.
+
+## Principles
+
+1. **The bit layout comes first.** On the page of a frame nothing competes with it for attention or space.
+2. **Main actions have words.** File, Git, Export and Save are labelled buttons. An icon alone is for actions that
+   are repeated and widely known (undo, redo, close, delete), always with a tooltip and an accessible name.
+3. **One place for one thing.** An action has one main place, and a value is shown once on a page.
+4. **Dense, not crowded.** Engineers compare many rows. Space is saved with small rows and plain tables, not by
+   hiding data behind menus.
+5. **Decoration has to mean something.** Colour marks a signal, a direction or a severity. Pills, capsules, shadows
+   and tinted blocks that carry no meaning are removed.
+6. **A familiar place stays put.** Moving a main control needs a reason from use, written in the pull request.
+
+## Foundation: Carbon
+
+The rules come from the [Carbon Design System](https://carbondesignsystem.com) by IBM (Apache-2.0): its colours,
+spacing, type sizes and component guidance. When this page says nothing about a case, Carbon's guidance applies.
+
+- **Tokens and guidance only, no Carbon component library.** `@carbon/vue` is a community project built on the
+  older Carbon 10, so our components stay our own Vue components.
+- **Complex behaviour** (menus, dialogs, tabs: focus, arrow keys, Esc) can come from
+  [Reka UI](https://reka-ui.com), an unstyled MIT library, where it replaces code of ours. Its tree is marked
+  alpha, so the map tree stays ours.
+- **The bit layout is ours.** Carbon has nothing like it. It uses the tokens and the rules below.
+- **The brand stays mapcan's.** We take Carbon's system, not IBM's identity: our logo, our icons and system fonts.
+- **The VS Code extension keeps the theme of VS Code** (`--vscode-*`). It shares the principles, words and order
+  of fields, not the colours.
+
+## Tokens
+
+Token values live in one place, `:root` in [web/src/style.css](web/src/style.css). The light theme is Carbon's
+Gray 10, the dark one Gray 100. The names of our variables stay, so the first step changes values only.
+
+### Colour
+
+| Variable | Use | Carbon token | Light | Dark |
+|---|---|---|---|---|
+| `--bg` | page | `background` | `#f4f4f4` | `#161616` |
+| `--panel` | cards, bars, fields | `layer-01` | `#ffffff` | `#262626` |
+| `--hover` | row under the pointer | `layer-hover-01` | `#e8e8e8` | `#333333` |
+| `--fg` | text | `text-primary` | `#161616` | `#f4f4f4` |
+| `--muted` | labels, secondary text | `text-secondary` | `#525252` | `#c6c6c6` |
+| `--line` | dividers | `border-subtle` | `#e0e0e0` | `#393939` |
+| `--line-strong` | edges of fields and buttons | `border-strong-01` | `#8d8d8d` | `#6f6f6f` |
+| `--accent` | main action, links, selection edge | `link-primary` | `#0f62fe` | `#78a9ff` |
+| `--accent-fg` | text on the accent | white / Gray 100 | `#ffffff` | `#161616` |
+| `--accent-soft` | selected row | `highlight` | `#d0e2ff` | `#001d6c` |
+| `--error` | errors | Red 60 / Red 40 | `#da1e28` | `#ff8389` |
+| `--warning` | warnings, receives | Yellow 60 / Yellow 30 | `#8e6a00` | `#f1c21b` |
+| `--ok` | valid, transmits | Green 60 / Green 40 | `#198038` | `#42be65` |
+| `--info` | notes | `support-info` / Blue 40 | `#0043ce` | `#78a9ff` |
+
+- `--warning` and `--ok` are darker than Carbon's `support-*` colours in the light theme on purpose: we use them for
+  text, and `support-warning` has a contrast of only 1.7:1 on white, `support-success` 3.4:1.
+- Text has a contrast of at least 4.5:1, edges of controls and icons at least 3:1.
+- On a hovered or selected row the text is `--fg` or `--muted`. The accent and severity colours reach only 3.8 to
+  4.1:1 there in the light theme, enough for icons but not for text.
+- Colour is never the only sign. A direction also has an arrow, and a severity has an icon.
+- Signal colours come from `PALETTE` in [docmodel.py](src/mapcan/docmodel.py), shared with the PDF and HTML
+  documents. They are data, not theme, and keep dark text in both themes.
+
+### Spacing, size, shape
+
+| What | Values |
+|---|---|
+| Gaps and padding | 2, 4, 8, 12, 16, 24, 32 px |
+| Height of a tree row | 24 px |
+| Height of buttons, fields, menu rows | 32 px |
+| Height of small buttons inside tables and cards | 24 px |
+| Corner radius | 0 inside the bit layout and tables, 4 px for everything else; round only for avatars and dots |
+| Shadow | menus, dialogs and tooltips only |
+
+### Type
+
+System fonts, no download: `Segoe UI` or the system's font for text, `Cascadia Mono` or `Consolas` for data.
+
+| Use | Size / line height | Weight |
+|---|---|---|
+| Page heading | 20 / 28 px | 600 |
+| Card heading | 14 / 18 px | 600 |
+| Text, fields, tree, tables | 14 / 18 px | 400 |
+| Labels, hints, table headers, secondary data | 12 / 16 px | 400 |
+
+- Nothing is smaller than 12 px.
+- Monospace is for what is compared or copied: identifiers, CAN IDs, bits, file names, YAML.
+
+## The main parts
+
+"Back" restores the behaviour before 0.27, "keep" leaves 0.27.7 as it is, and "simplify" keeps the function with
+fewer elements.
+
+### Top bar
+
+| What | Decision |
+|---|---|
+| File menu behind the logo | **Back**: a labelled "File" button. The logo is not a menu |
+| Git as an icon in the central pill | **Back**: a labelled "Git" button with its counters |
+| Export and Save without words in a narrower window | **Back**: words down to a window of 1000 px, the More menu below that |
+| Central pill | **Simplify**: the file name, its state and refresh as plain text beside File |
+| Second menu on Save | **Simplify**: Save is one button; Save as and Close stay in File |
+| "Not saved" in words, SVG icons, More menu, update chip | **Keep** |
+
+Order: logo, File, file name and state, Editor / YAML; then undo, redo, Git, Export, Save, profile.
+
+### Tree
+
+| What | Decision |
+|---|---|
+| Two-line rows | **Back**: one line, the name on the left and the ID on the right |
+| Bit rate and counts of devices, frames and signals in each row | **Simplify**: on the page of the node and in the tooltip |
+| Transmits / Receives as separate levels | **Open**, see below |
+| Search that lists signals, keyboard access, severity icons, SVG arrows | **Keep** |
+
+### Page of a frame
+
+| What | Decision |
+|---|---|
+| Bits as separate rounded blocks | **Back**: a table with visible lines between bits and bytes, also inside a signal |
+| Capsule with bus, sender and receivers | **Simplify**: one line of text with links; receivers are edited in the form |
+| Frame name repeated in the heading of the layout | **Simplify**: only in the page heading |
+| Form that folds into sections | **Simplify**: sections are open; only rarely used ones start folded |
+| Number of free bits, value strip of the selected signal, links in long frames | **Keep** |
+| Page of its own for a signal, layout kept in place | **Keep** |
+
+### Validation panel
+
+**Keep** the status bar of 0.27.7: one line on a clean map, opened by the first problem.
+
+### Menus and dialogs
+
+**Keep** the shared frame of menus and dialogs with actions in the footer. Move them to the tokens above.
+
+## Open decisions
+
+| Question | Proposal | Why it is open |
+|---|---|---|
+| Transmits / Receives groups in the tree | One flat list: transmitted frames first, then received ones, told apart by the arrow | Groups may help on devices with dozens of frames |
+| Place of the frame's form | Under the layout at every width | Beside the layout it needs no scrolling on a wide screen |
+| Ribbon view of the layout | Remove, unless someone uses it | It may be better for 64-byte CAN FD frames |
+| Accent colour | Carbon's blue `#0f62fe` | The present dark blue `#1f4e79` is closer to the logo and calmer |
+
+The first three are best settled by a test: three to five engineers do the same tasks in 0.26.1 and 0.27.7 (add a
+signal, move it, change a receiver, find a frame by its ID, export a DBC). Note the time, the wrong clicks and the
+questions.
+
+## Order of work
+
+Each step is a pull request of its own with screenshots before and after, in both themes.
+
+1. **Safety net.** Screenshot comparison in the Playwright tests for the start screen, a bus, a device, a frame, a
+   signal and the open menus.
+2. **Tokens.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects new ones.
+3. **Top bar.**
+4. **Tree.**
+5. **Page of a frame.**
+6. **The other pages, menus and dialogs.** Reka UI is decided here, by whether it removes code.
+
+## Checklist for a change to the interface
+
+- Only tokens: no new colours, sizes or radii.
+- Works with the keyboard, and the focus is visible.
+- Checked in both themes, in English and Russian (Russian labels are longer), and at 1000, 1280 and 1920 px.
+- A main action is not hidden, moved or left without its label.
+- `npm run e2e` passes, including the accessibility check.
+- [docs/web.md](docs/web.md) and the screenshots match.
