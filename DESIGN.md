@@ -1,8 +1,7 @@
 # Design
 
-**Status: in progress.** The editor uses the tokens below; the top bar, the tree and the page of a frame follow
-this page; the other parts are still those of 0.27.7 and change step by step ([Order of work](#order-of-work)).
-[Open decisions](#open-decisions) lists what has to be agreed first.
+**Status: in use.** The editor follows this page ([Order of work](#order-of-work)). [Open decisions](#open-decisions)
+lists what is still to be agreed.
 
 This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
 checked against a rule and not against taste. How the code is organized is in [ARCHITECTURE.md](ARCHITECTURE.md);
@@ -33,9 +32,9 @@ spacing, type sizes and component guidance. When this page says nothing about a 
 
 - **Tokens and guidance only, no Carbon component library.** `@carbon/vue` is a community project built on the
   older Carbon 10, so our components stay our own Vue components.
-- **Complex behaviour** (menus, dialogs, tabs: focus, arrow keys, Esc) can come from
-  [Reka UI](https://reka-ui.com), an unstyled MIT library, where it replaces code of ours. Its tree is marked
-  alpha, so the map tree stays ours.
+- **Keys of menus, tabs and dialogs** (focus, arrow keys, Esc) are ours too: one short file for all menus and tabs
+  ([popups.ts](web/src/popups.ts)) and the shared [Modal.vue](web/src/components/Modal.vue). A library such as
+  [Reka UI](https://reka-ui.com) would replace less code than it adds.
 - **The bit layout is ours.** Carbon has nothing like it. It uses the tokens and the rules below.
 - **The brand stays mapcan's.** We take Carbon's system, not IBM's identity: our logo, our icons and system fonts.
 - **The VS Code extension keeps the theme of VS Code** (`--vscode-*`). It shares the principles, words and order
@@ -146,9 +145,21 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 
 **Keep** the status bar of 0.27.7: one line on a clean map, opened by the first problem.
 
+### Other pages
+
+| What | Decision |
+|---|---|
+| Capsules beside the headings of the document, the history, a bus and a device | **Simplify**: removed, the page itself shows these values. A bus keeps its protocol and bit rate as text |
+| Tabs of the document, a bus and a device | **Simplify**: words on a line with the open one underlined, as on the start screen |
+| Editor / YAML, Grid / Ribbon, Enumeration / Bit mask | **Keep** as a switch: two views or values of one thing, not pages |
+| Menu "…" beside the tabs | **Keep**, only where it has an action |
+
 ### Menus and dialogs
 
-**Keep** the shared frame of menus and dialogs with actions in the footer. Move them to the tokens above.
+- **Keep** the shared frame of menus and dialogs with actions in the footer.
+- A menu opened with the keyboard starts at its first row, the arrows go through it, and Esc closes only the menu and
+  gives the focus back to its button.
+- A dialog puts the focus into its first field, keeps Tab inside, and gives the focus back when it closes.
 
 ## Open decisions
 
@@ -172,7 +183,7 @@ Each step is a pull request of its own with screenshots before and after, in bot
 3. **Top bar** (done)**.**
 4. **Tree** (done)**.**
 5. **Page of a frame** (done, except the open decisions)**.**
-6. **The other pages, menus and dialogs.** Reka UI is decided here, by whether it removes code.
+6. **The other pages, menus and dialogs** (done)**.**
 
 ## Checklist for a change to the interface
 

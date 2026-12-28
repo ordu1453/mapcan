@@ -162,6 +162,8 @@ The profile records who made which changes:
 |---|---|
 | Ctrl+S | Save |
 | Ctrl+Shift+S | Save as |
+| Up, Down, Home, End | Go through the rows of an open menu; Esc closes it |
+| Left, Right | Go through the tabs of a page while one of them has the focus |
 | Ctrl+O | Open |
 | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) | Undo / redo (outside input fields) |
 | Tab, then Enter or Space | Open a node of the tree, a signal found by the search, a row of a list, a dictionary object, a step of the path over the heading. The focus goes to the heading of the opened page; on the way back, to the name the page was opened with |

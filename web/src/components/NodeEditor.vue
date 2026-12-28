@@ -667,28 +667,6 @@ const wide = computed(() => workspace.value || hub.value || docOverview.value);
 // Names over the sections of the inspector only when there are several; a lone section is just the form
 const several = computed(() => wide.value && sections.value.length + (muxControl.value ? 1 : 0) > 1);
 const history = computed<any[]>(() => data.value?.document?.history ?? []);
-/** The capsule of the document and of its history: a few facts in one line. */
-const infoCapsule = computed<Array<{ text: string; tone?: string }> | null>(() => {
-  if (kind.value === "document") {
-    const langDef = (FORMS.document ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "language");
-    const language = langDef ? optionsOf(langDef, formCtx.value).find(([v]) => v === node.value?.language)?.[1] : "";
-    return [
-      ...(node.value?.version ? [{ text: `${t("Version")} ${node.value.version}` }] : []),
-      ...(language ? [{ text: String(language) }] : []),
-      { text: `${t("Buses")} ${buses.value.length}` },
-      { text: `${t("Frames")} ${buses.value.reduce((n: number, b: any) => n + b.frames, 0)}` },
-      { text: `${t("Entries")} ${history.value.length}`, tone: history.value.length ? "ok" : undefined },
-    ];
-  }
-  if (kind.value === "history") {
-    return [
-      { text: txt(data.value?.document?.title, lang.value) || t("Document") },
-      ...(history.value.length ? [{ text: t("Latest {version}", { version: history.value[0]?.version }), tone: "ok" }] : []),
-      { text: `${t("Entries")} ${history.value.length}` },
-    ];
-  }
-  return null;
-});
 
 // The sections of the form are open. Those that few maps need are folded while they are empty
 const RARE = ["Multiplexing", "Object dictionary"];
@@ -782,18 +760,13 @@ const deviceStats = computed(() => {
     receives: frames.filter((f) => f.receivers.includes(d.name)).length,
   }));
 });
-/** The capsule of a device or a bus: the bus, how many frames the device sends and receives; or the bus's own facts. */
-const hubCapsule = computed(() => {
-  if (!hub.value) return null;
-  const bp = path.value.slice(0, 2);
-  const bus = getAt(data.value, bp);
-  const speed = typeof bus?.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "";
-  if (kind.value === "device") {
-    return { busPath: bp, bus: displayName(bus, lang.value), speed, tx: exchangeTx.value.length, rx: exchangeRx.value.length };
-  }
-  const protocolDef = (FORMS.bus ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "protocol");
-  const protocol = protocolDef ? optionsOf(protocolDef, formCtx.value).find(([v]) => v === (node.value?.protocol ?? "canopen"))?.[1] : "";
-  return { busPath: bp, protocol: protocol ? String(protocol) : "", speed, devices: devices.value.length, frames: busFrames.value.length };
+/** Beside the heading of a bus: what it is, since the form with these fields may be below the window. */
+const busFacts = computed(() => {
+  if (kind.value !== "bus") return "";
+  const def = (FORMS.bus ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "protocol");
+  const protocol = def ? optionsOf(def, formCtx.value).find(([v]) => v === (node.value?.protocol ?? "canopen"))?.[1] : "";
+  const rate = node.value?.bitrate;
+  return [protocol, typeof rate === "number" && rate > 0 ? `${rate / 1000} kbit/s` : ""].filter(Boolean).join(", ");
 });
 
 const buses = computed(() => {
@@ -940,31 +913,7 @@ async function setSelector(e: Event) {
           </span>
           <span v-if="!route.receivers.length" class="muted">{{ t("none") }}</span>
         </p>
-        <div v-else-if="hubCapsule" class="cap-wrap">
-          <div class="cap">
-            <button v-if="kind === 'device'" type="button" class="cap-seg" :title="t('Bus')" @click="goUp(hubCapsule.busPath, $event)">
-              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h13M4 8V5.5M8 8V5.5M12 8V5.5M4 8v2.5M8 8v2.5M12 8v2.5" /></svg>
-              <SepText :text="hubCapsule.bus" /><span v-if="hubCapsule.speed" class="u">{{ hubCapsule.speed }}</span>
-            </button>
-            <template v-if="kind === 'device'">
-              <span class="cap-seg tx plain">
-                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>{{ t("Transmits") }} {{ hubCapsule.tx }}</span>
-              <span class="cap-seg rx plain">
-                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>{{ t("Receives") }} {{ hubCapsule.rx }}</span>
-            </template>
-            <template v-else>
-              <span v-if="hubCapsule.protocol" class="cap-seg plain">{{ hubCapsule.protocol }}</span>
-              <span v-if="hubCapsule.speed" class="cap-seg plain">{{ hubCapsule.speed }}</span>
-              <span class="cap-seg plain">{{ t("Devices") }} {{ hubCapsule.devices }}</span>
-              <span class="cap-seg plain">{{ t("Frames") }} {{ hubCapsule.frames }}</span>
-            </template>
-          </div>
-        </div>
-        <div v-else-if="infoCapsule" class="cap-wrap">
-          <div class="cap">
-            <span v-for="(seg, i) in infoCapsule" :key="i" class="cap-seg plain" :class="seg.tone">{{ seg.text }}</span>
-          </div>
-        </div>
+        <p v-else-if="busFacts" class="muted facts">{{ busFacts }}</p>
         </div>
       </div>
       <div class="ne-actions">

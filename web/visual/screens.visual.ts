@@ -135,12 +135,19 @@ for (const theme of ["light", "dark"] as const) {
     test.describe("a CANopen map", () => {
       test.use({ files: { "canopen-node.yaml": "examples/canopen-node.yaml" }, open: "canopen-node.yaml" });
 
-      test("the object dictionary", async ({ page, editor }) => {
+      test("the object dictionary, a table of states and a small dialog", async ({ page, editor }) => {
         await openEditor(page, editor);
         await open(page, "Drive bus");
         await page.getByRole("tab", { name: "Objects", exact: true }).click();
         await expect(page.locator(".node-editor table").first()).toBeVisible();
         await shot(page, theme, "objects");
+        await page.getByRole("tab", { name: "States", exact: true }).click();
+        await expect(page.locator(".structure-values").first()).toBeVisible();
+        await shot(page, theme, "states");
+        await page.locator(".avatar-btn").click();
+        await page.locator(".user-menu .dd-head").click();
+        await expect(page.getByRole("dialog", { name: "Author profile" })).toBeVisible();
+        await shot(page, theme, "dialog-profile");
       });
     });
 

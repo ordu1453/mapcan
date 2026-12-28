@@ -358,7 +358,6 @@ test.describe("a map opened by mapcan serve", () => {
   test("a device shows its exchange as one list under a capsule, with its form as an inspector", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump");
-    await expect(page.locator(".cap")).toContainText("Transmits");
     const table = page.locator("table.exchange");
     await expect(table.locator("tr.grp.tx")).toContainText("Transmits");
     await expect(table.locator("tr.grp.rx")).toContainText("Receives");
@@ -540,6 +539,60 @@ test.describe("a long file name in a narrow window", () => {
       });
       await expect.poll(overlap, { message: `${width}px` }).toBeLessThanOrEqual(0);
     }
+  });
+});
+
+test.describe("the keys of menus, tabs and dialogs", () => {
+  test.use({ files: { "canopen-node.yaml": "examples/canopen-node.yaml" }, open: "canopen-node.yaml" });
+
+  test("a menu opens at its first row, goes with the arrows, and Esc closes it alone", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Traction drive", "drive_status");
+    const heading = page.locator(".node-editor h2");
+    await page.locator(".node-editor tr.clickable").filter({ hasText: "Statusword" }).first().click();
+    await expect(heading).toContainText("Statusword");
+    const file = page.getByRole("button", { name: "File", exact: true });
+    await file.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("link", { name: "What's new" }).or(page.getByRole("button", { name: "New map…" })).and(page.locator(":focus"))).toHaveCount(1);
+    const open = page.locator(".dropdown").getByRole("button", { name: /^Open/ });
+    for (let i = 0; i < 4 && !(await open.and(page.locator(":focus")).count()); i++) await page.keyboard.press("ArrowDown");
+    await expect(open).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByRole("button", { name: "New map…" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".dropdown")).toHaveCount(0);
+    await expect(file).toBeFocused();
+    await expect(heading).toContainText("Statusword");                       // the page did not take the Esc
+  });
+
+  test("a dialog keeps Tab inside and gives the focus back to the button of its menu", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await page.locator(".avatar-btn").click();
+    await page.locator(".user-menu .dd-head").click();
+    const dialog = page.getByRole("dialog", { name: "Author profile" });
+    await expect(dialog.getByRole("textbox").first()).toBeFocused();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(i < 4 ? "Tab" : "Shift+Tab");
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".avatar-btn")).toBeFocused();
+  });
+
+  test("the arrows go through the tabs of a bus; the form of a new structure does not follow to a device", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Drive bus");
+    await page.getByRole("tab", { name: "Overview" }).focus();
+    await page.keyboard.press("ArrowRight");
+    const objects = page.getByRole("tab", { name: "Objects" });
+    await expect(objects).toHaveAttribute("aria-selected", "true");
+    await expect(objects).toBeFocused();
+    await page.locator(".tab-add").click();
+    await expect(page.locator(".structure-add")).toBeVisible();
+    await select(page, "Traction drive");
+    await expect(page.locator(".structure-add")).toHaveCount(0);
   });
 });
 

@@ -41,7 +41,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 
 /* Height of the controls: 32px, 24px in tables, groups and cards; :where() lets any class set its own */
 :where(button, .button, select, input:not([type="checkbox"], [type="radio"], [type="file"])) { min-height: 32px; }
-:where(td, .chips, .seg, .view-switch, .mux-seg, .structure-tabs, .cap, .jumps, .diag-panel, .suggest-list) :where(button, select, input:not([type="checkbox"], [type="radio"])) { min-height: 24px; }
+:where(td, .chips, .seg, .view-switch, .mux-seg, .structure-tabs, .jumps, .diag-panel, .suggest-list) :where(button, select, input:not([type="checkbox"], [type="radio"])) { min-height: 24px; }
 /* Buttons that look like text or an icon take the height of their line */
 :where(.node-link, .link, .twisty, .crumbs button, .tree-row.hit, .od-icon, .tl-ver, .start-tabs button, .suggest-toggle, .inline-rename input, .od-rename) { min-height: 0; }
 
@@ -244,7 +244,7 @@ button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width:
 .ne-head h2 { font-size: var(--text-xl); display: flex; align-items: center; gap: 8px; margin: 0; }
 .ne-id { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
 .ne-titlerow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 32px; }
-.ne-titlerow .cap-wrap { margin-bottom: 0; }
+.ne-titlerow .facts { margin: 0; }
 /* The frame of a node page does not move between its tabs: the path line, the heading and the tabs keep their height,
    and on a bus, a device and the document the heading and the tabs stay on top while the content scrolls */
 .ne-top { display: flex; flex-direction: column; gap: 12px; }
@@ -296,25 +296,10 @@ button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; st
 /* A table that does not fit scrolls inside its card; the bits and the types do not break in the middle */
 .card:has(> table.list) { overflow-x: auto; }
 table.list td.mono { white-space: nowrap; }
-.ne-head .i, .insp .i, .cap .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ne-head .i, .insp .i, .exchange .gi .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .ne-actions .icon { padding: 4px 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* The capsule beside the heading of a device, a bus or the document: a few facts */
-.cap-wrap { position: relative; width: fit-content; margin-bottom: 8px; }
-.cap { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--text-s); overflow: hidden; }
-.cap-seg { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; cursor: pointer; color: inherit; }
-.cap-seg + .cap-seg { border-left: 1px solid var(--line); }
-button.cap-seg { border: 0; border-radius: 0; background: none; }
-button.cap-seg:disabled { opacity: 1; }
-button.cap-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--radius); }
-.cap-seg:hover:not(.plain) { background: var(--hover); }
-.cap-seg.plain { cursor: default; }
-.cap-seg .u { color: var(--muted); }
-.cap-seg.tx { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); font-weight: 600; }
-.cap-seg.rx { background: color-mix(in srgb, var(--warning) 14%, var(--panel)); font-weight: 600; }
-.cap-seg.tx .i, .cap-seg.ok .i { color: var(--ok); }
-.cap-seg.rx .i { color: var(--warning); }
 /* The inspector: the form of the selected node, its sections are open, only rare empty ones are folded */
 .card.insp { padding: 8px 16px 12px; }
 .insp .form-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border-top: 1px solid var(--line); }
@@ -356,10 +341,8 @@ button.cap-seg:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .empty-state h4 { margin: 0 0 4px; font-size: var(--text-l); }
 .empty-state p { margin: 0 auto 16px; max-width: 54ch; }
 .doc-tabs { margin: 0 0 12px; }
-.cap-seg.ok { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); font-weight: 600; }
 
 /* A device or a bus: the exchange as one table with a green Transmits group and an amber Receives group */
-.cap-seg.plain { cursor: default; }
 .insp-title { padding: 8px 4px 8px; font-weight: 600; border-bottom: 1px solid var(--line-strong); margin-bottom: 4px; }
 table.exchange tr.grp td { padding: 12px 8px 4px; font-weight: 600; border-bottom: 1px solid var(--line); }
 table.exchange tr.grp:first-child td, table.exchange thead + tbody tr.grp:first-child td { padding-top: 8px; }
@@ -462,7 +445,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
   text-overflow: clip; }
 .od-table tr.od-area td { cursor: pointer; user-select: none; font-weight: 600; color: var(--muted); padding-top: 12px;
   border-bottom: 1px solid var(--line-strong); }
-.od-table tr.od-area td .mono { color: var(--accent); margin-right: 4px; }
+.od-table tr.od-area td .mono { margin-right: 4px; }
 .od-table tr.od-area:hover td { background: var(--hover); }
 .od-table tr.od-group td { font-weight: 600; }
 .od-table tr.od-entry td:nth-child(4) { padding-left: 24px; }
@@ -474,18 +457,17 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .od-table .od-badge { font-size: var(--text-s); margin-left: 8px; }
 .od-table .act { text-align: right; }
 .od-table .od-icon + .od-icon { margin-left: 8px; }
-/* One box of 16 px for every icon: the +, the cross and the lock are drawn alike, the tick is a square of the same size */
+/* One box of 16 px for every icon: the +, the cross and the lock are drawn alike */
 .od-table .od-icon { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
   box-sizing: border-box; width: 16px; height: 16px; min-width: 0; margin: 0; padding: 0; border: none; border-radius: 0;
   background: none; color: var(--muted); cursor: pointer; }
 .od-table .od-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .od-table .od-icon svg .od-fill { fill: currentColor; stroke: none; }
 .od-table button.od-icon:hover:not(:disabled) { background: none; color: var(--accent); }
-.od-table input.od-icon { appearance: none; -webkit-appearance: none; border: 1.8px solid currentColor; border-radius: 0; }
-.od-table input.od-icon:hover:not(:disabled) { color: var(--accent); }
-.od-table input.od-icon:checked { border-color: var(--accent); background: var(--accent) no-repeat center / 12px 12px
-  var(--tick); }
-.od-table input.od-icon:focus-visible, .od-table button.od-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.od-table .act input { margin: 0; vertical-align: middle; }
+.od-table .od-icon + input { margin-left: 8px; }
+.od-table .od-twisty .chev { vertical-align: middle; }
+.od-table button.od-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .od-table .od-lock { cursor: default; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 0; border: 1px solid var(--line-strong); }
 
@@ -762,6 +744,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 /* ------------------------------------------------------------------ modal dialogs */
 .modal-backdrop { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 50; }
 /* A dialog is a sheet: a frame like the menus' (the 1px edge, 8px radius), a header and a footer on a tinted ground, the actions always in the footer */
+.modal:focus { outline: none; }
 .modal { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); width: min(640px, 94vw); max-height: 90vh; display: flex; flex-direction: column; }
 .modal.wide { width: min(1100px, 96vw); height: 88vh; }
 .modal header { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--hover); border-bottom: 1px solid var(--line); border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
@@ -953,18 +936,17 @@ h2 .renamable.mono:not(.secondary) { font-size: var(--text-l); }
 .suggest-list button.current { background: var(--accent-soft); font-weight: 600; }
 
 /* Structures belong to a bus or device; the tree remains focused on traffic. */
-/* Structure tabs of a bus or a device: Overview, then "+" and the structures; the active one is underlined */
+/* Tabs of a page, as on the start screen: words on a line, the open one is underlined. Overview, then the structures */
 .structure-nav { position: relative; z-index: 1; }
-.structure-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.structure-bar { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; margin-bottom: 12px; box-shadow: inset 0 -1px var(--line); }
 .structure-bar .spacer { flex: 1; }
-.structure-tabs { display: inline-flex; gap: 2px; padding: 4px; max-width: 100%; overflow-x: auto; background: var(--hover);
-  border: 1px solid var(--line); border-radius: var(--radius); }
-.structure-tabs .tab { border: 0; background: none; border-radius: var(--radius); padding: 4px 12px; color: var(--muted); white-space: nowrap; }
-.structure-tabs .tab { display: inline-grid; justify-items: center; align-content: center; gap: 0; }
+.structure-tabs { display: inline-flex; gap: 24px; max-width: 100%; overflow-x: auto; }
+.doc-tabs { box-shadow: inset 0 -1px var(--line); }
+.structure-tabs .tab { display: inline-grid; justify-items: center; align-content: center; gap: 0; min-height: 40px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); white-space: nowrap; }
 .structure-tabs .tab::after { content: attr(data-l); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; }
 .structure-tabs .tab:hover:not(.active) { background: none; color: var(--fg); }
-.structure-tabs .tab.active { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
-.structure-tabs .tab.active:hover { background: var(--panel); }
+.structure-tabs .tab.active, .structure-tabs .tab.active:hover { background: none; color: var(--fg); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.structure-tabs .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tab-add .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
 .tab-add.active { background: var(--hover); }
 .structure-nav .structure-add { margin: 8px 0 16px; }

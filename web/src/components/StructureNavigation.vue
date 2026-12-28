@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { actions, store, viewData, toast } from "../store";
-import { getAt, isCanopen } from "../model";
+import { getAt, isCanopen, pathKey } from "../model";
 import { effectiveStructure, structureNames, TEMPLATES } from "../structures";
 import { withSdo } from "../od";
 import type { Op, Path } from "../types";
@@ -12,6 +12,8 @@ const props = defineProps<{ owner: Path; active: string }>();
 const emit = defineEmits<{ select: [name: string] }>();
 const adding = ref(false);
 const more = ref(false);
+// Another bus or device: the form for a new structure belongs to the one it was opened at
+watch(() => pathKey(props.owner), () => { adding.value = false; });
 const closeMore = () => { more.value = false; };
 onMounted(() => window.addEventListener("click", closeMore));
 onBeforeUnmount(() => window.removeEventListener("click", closeMore));
@@ -54,7 +56,7 @@ async function add() {
 </script>
 
 <template>
-  <!-- A segmented switch: Overview, Objects and the structures; "Structure" adds one, the "..." menu removes the open one -->
+  <!-- Tabs: Overview, Objects and the structures; "Structure" adds one, the "..." menu removes the open one -->
   <div class="structure-nav">
     <div class="structure-bar">
       <nav class="structure-tabs" role="tablist" :aria-label="t('Structures')">
@@ -66,8 +68,8 @@ async function add() {
         <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ t("Structure") }}
       </button>
       <span class="spacer" />
-      <div v-if="!readonly" class="menu">
-        <button class="icon" :disabled="!active" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="more" @click.stop="more = !more">
+      <div v-if="!readonly && active" class="menu">
+        <button class="icon" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="more" @click.stop="more = !more">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
         </button>
         <div v-if="more" class="dropdown" role="menu" @click="more = false">
