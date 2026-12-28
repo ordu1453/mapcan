@@ -463,6 +463,25 @@ test.describe("a map opened by mapcan serve", () => {
   });
 });
 
+test.describe("the rows of the tree", () => {
+  test.use({ files: { "vehicle-can.yaml": "examples/vehicle-can.yaml" }, open: "vehicle-can.yaml" });
+
+  test("are one line of one height, with the identifier in full at the right edge", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await openEditor(page, editor);
+    await select(page, "Powertrain bus", "Battery management system");
+    const rows = tree(page).locator(".tree-row");
+    expect(await rows.count()).toBeGreaterThan(5);
+    expect(new Set(await rows.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height)))).toEqual(new Set([24]));
+    const ids = tree(page).locator(".tree-row .tsub");
+    expect(new Set(await ids.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().right)))).size).toBe(1);
+    expect(await ids.evaluateAll((all) => all.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
+    // What the row leaves out is in its tooltip
+    await expect(rows.filter({ hasText: "Powertrain bus" })).toHaveAttribute("title", /kbit\/s\nDevices: \d/);
+    await expect(rows.filter({ hasText: "Battery management system" }).first()).toHaveAttribute("title", /BMS \| Battery management system\nFrames: \d/);
+  });
+});
+
 test.describe("a map with a long file name, and a newer version of mapcan", () => {
   const name = "traction-inverter-and-battery-interface-2026.yaml";
   test.use({ files: { [name]: "examples/minimal.yaml" }, open: name });
@@ -525,7 +544,9 @@ test.describe("a CANopen map with frames of other devices", () => {
     await page.getByRole("searchbox").fill("0x185");
     await expect(tree(page).getByRole("status")).toHaveText("2 found");
     await expect(tree(page).locator(".tree-row.match")).toHaveCount(2);
-    await expect(tree(page).locator(".tree-row.link.match")).toContainText("receiver link");
+    const link = tree(page).locator(".tree-row.link.match");
+    await expect(link.getByRole("img", { name: "receiver link" })).toBeVisible();
+    await expect(link).toHaveAttribute("title", /Receives the frame from/);
     // A group counts the frames the search shows
     await expect(tree(page).locator(".tree-group .gcount")).toHaveText(["1", "1"]);
   });

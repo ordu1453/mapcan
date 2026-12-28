@@ -115,10 +115,6 @@ watch(() => store.selected, (p) => {
   }
 });
 
-// Bus, device and frame have a second line: what is inside, instead of an identifier at the edge of the row
-const two = computed(() => ["bus", "device", "frame"].includes(props.node.kind));
-const ident = computed(() => (props.node.kind === "bus" ? props.node.ident : props.node.sub));
-
 // A frame selected through a link is highlighted only in the link, not at its sender (and the other way round)
 const selected = computed(() => samePath(store.selected, props.node.path)
   && (store.selectedVia ?? undefined) === props.node.receiver && (store.selectedSender ?? undefined) === props.node.sender);
@@ -127,11 +123,12 @@ const linkTitle = computed(() => (props.node.from !== undefined
   ? t("Receives the frame from {sender}", { sender: props.node.from || t("outside the map") })
   : props.node.to !== undefined ? t("Sends the frame described at its receiver {device}", { device: props.node.to })
     : undefined));
+const linkKind = computed(() => (props.node.to !== undefined ? t("sender link") : t("receiver link")));
 const onPath = computed(() => !selected.value && startsWith(store.selected, props.node.path));
 const match = computed(() => !!props.found?.matched.has(props.node.key));
 
 // The tree shows titles for people, not identifiers: a double click edits what is visible.
-// A device shows its title, with the abbreviation under it, each part edited with its own double click; flags and SDO have no title, so the name is edited.
+// A device shows its title, after its abbreviation, each part edited with its own double click; flags and SDO have no title, so the name is edited.
 type Part = "name" | "short" | "title";
 const renaming = ref<Part | null>(null);
 const nodeData = computed(() => (viewData.value ? getAt(viewData.value, props.node.path) : null));
@@ -139,6 +136,13 @@ const titled = computed(() => ["bus", "device", "frame", "signal"].includes(prop
 const title = computed(() => txt(nodeData.value?.title, lang.value));
 // No title yet: the edit field opens with the identifier the tree shows now
 const partValue = (p: Part) => (p === "title" ? title.value || nodeData.value?.name || "" : nodeData.value?.[p] ?? "");
+const short = computed(() => (props.node.kind === "device" ? nodeData.value?.short : "") || "");
+// One line has the name and the identifier; the rest, and a name that does not fit, is in the tooltip
+const hint = computed(() => {
+  if (!["bus", "device", "frame"].includes(props.node.kind)) return undefined;
+  const name = (short.value ? `${short.value} · ${title.value || nodeData.value?.name}` : props.node.label).replaceAll(" · ", " | ");
+  return [name, props.node.ident, props.node.meta, linkTitle.value].filter(Boolean).join("\n");
+});
 function startRename(field: Part) {
   if (!link.value && canRename(props.node.path)) renaming.value = field;
 }
@@ -176,9 +180,9 @@ async function openSignal(p: Path, e: Event) {
 <template>
   <li :class="group ? 'grp-' + group : undefined" :style="group ? { '--rule': (depth - 1) * 14 + 11 + 'px' } : undefined">
     <!-- A link to another device's frame has its own data-key: scrolling to the selected frame goes to the original -->
-    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two }"
+    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
-         :data-key="link ? node.key : pathKey(node.path)" @click="click" :title="linkTitle">
+         :data-key="link ? node.key : pathKey(node.path)" @click="click" :title="hint">
       <button type="button" class="twisty" :class="{ hidden: !node.children.length || !!found }" :aria-expanded="open"
               :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
         <svg class="chev" :class="{ open }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
@@ -187,26 +191,20 @@ async function openSignal(p: Path, e: Event) {
                 :hint="node.kind === 'frame' ? (node.dir ? t(DIR_TITLE[node.dir]) : t('broadcast')) : undefined" />
       <InlineRename v-if="renaming" :path="node.path" :field="renaming" :value="partValue(renaming)"
                     @done="renaming = null" />
-      <span v-else class="tbody">
-        <span class="tline">
-          <!-- The click bubbles to the row, which opens the node -->
-          <button type="button" class="node-link tlabel" :data-open="node.key" :aria-current="selected || undefined"
-                  :aria-label="node.label.includes(' · ') ? node.label.replaceAll(' · ', ', ') : undefined"
-                  @dblclick.stop="startRename(titled ? 'title' : 'name')"><template
-            v-if="node.kind === 'device' && nodeData?.short">{{ title || nodeData.name }}</template><SepText v-else :text="node.label" /></button>
-          <svg v-if="link" class="link-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8a2 2 0 0 1 2-2h7M9.5 3.5L12 6l-2.5 2.5" /></svg>
-        </span>
-        <span v-if="two" class="tline2">
-          <span v-if="node.kind === 'device' && nodeData?.short" class="mono" @dblclick.stop="startRename('short')">{{ nodeData.short }}</span>
-          <span v-if="ident" class="mono" :title="node.kind === 'bus' ? undefined : node.subHint">{{ ident }}</span>
-          <span v-if="link && found" class="tlink">{{ node.to !== undefined ? t("sender link") : t("receiver link") }}</span>
-          <span v-else-if="node.meta">{{ node.meta }}</span>
-        </span>
+      <span v-else class="tname">
+        <template v-if="short"><span class="tshort" @dblclick.stop="startRename('short')">{{ short }}</span><span class="vsep" aria-hidden="true" /></template>
+        <!-- The click bubbles to the row, which opens the node -->
+        <button type="button" class="node-link tlabel" :data-open="node.key" :aria-current="selected || undefined"
+                :aria-label="node.label.includes(' · ') ? node.label.replaceAll(' · ', ', ') : undefined"
+                @dblclick.stop="startRename(titled ? 'title' : 'name')"><template
+          v-if="short">{{ title || nodeData.name }}</template><SepText v-else :text="node.label" /></button>
+        <svg v-if="link" class="link-mark" viewBox="0 0 16 16" role="img" :aria-label="linkKind"><path d="M3 12V8a2 2 0 0 1 2-2h7M9.5 3.5L12 6l-2.5 2.5" /></svg>
       </span>
-      <span v-if="node.sub && (!two || node.kind === 'bus')" class="tsub mono" :title="node.subHint">{{ node.sub }}</span>
+      <!-- Before the identifier, so that the identifiers stay in one column -->
       <svg v-if="level" class="tbadge" :class="[level, { nested: !own }]" viewBox="0 0 16 16" role="img" :aria-label="level">
         <title>{{ level }}</title><path :d="LEVEL_ICONS[level]" />
       </svg>
+      <span v-if="node.sub" class="tsub mono" :title="node.subHint">{{ node.sub }}</span>
     </div>
     <ul v-if="hits.length">
       <li v-for="s in hits" :key="s.key">

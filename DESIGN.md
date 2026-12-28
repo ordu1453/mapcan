@@ -1,7 +1,8 @@
 # Design
 
-**Status: in progress.** The editor uses the tokens below; the top bar follows it; the other main parts are still those of 0.27.7 and change step by
-step ([Order of work](#order-of-work)). [Open decisions](#open-decisions) lists what has to be agreed first.
+**Status: in progress.** The editor uses the tokens below; the top bar and the tree follow this page; the other
+main parts are still those of 0.27.7 and change step by step ([Order of work](#order-of-work)).
+[Open decisions](#open-decisions) lists what has to be agreed first.
 
 This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
 checked against a rule and not against taste. How the code is organized is in [ARCHITECTURE.md](ARCHITECTURE.md);
@@ -125,7 +126,7 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 
 | What | Decision |
 |---|---|
-| Two-line rows | **Back**: one line, the name on the left and the ID on the right |
+| Two-line rows | **Back**: one line, the name on the left and the ID on the right, all IDs in one column. A severity icon stands before the ID |
 | Bit rate and counts of devices, frames and signals in each row | **Simplify**: on the page of the node and in the tooltip |
 | Transmits / Receives as separate levels | **Open**, see below |
 | Search that lists signals, keyboard access, severity icons, SVG arrows | **Keep** |
@@ -170,7 +171,7 @@ Each step is a pull request of its own with screenshots before and after, in bot
 2. **Tokens** (done)**.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects
    new ones.
 3. **Top bar** (done)**.**
-4. **Tree.**
+4. **Tree** (done, except the open decision on its groups)**.**
 5. **Page of a frame.**
 6. **The other pages, menus and dialogs.** Reka UI is decided here, by whether it removes code.
 
