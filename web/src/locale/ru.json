@@ -505,9 +505,6 @@
   "receiver link": "ссылка у получателя",
   "sender link": "ссылка у отправителя",
   "Delete removes the open node: press Enter to open this one first.": "Delete удаляет открытый узел: сначала откройте этот клавишей Enter.",
-  "Layout": "Раскладка",
-  "Go to the list of objects, below the layout": "К списку объектов, под раскладкой",
-  "Go to the list of signals, below the layout": "К списку сигналов, под раскладкой",
   "Edit": "Правка",
   "Author profile…": "Профиль автора…",
   "Redo": "Повторить",
@@ -518,6 +515,5 @@
   "byte {bytes}, bits {bits}": "байт {bytes}, биты {bits}",
   "Undo": "Отменить",
   "Menu": "Меню",
-  "Named lists of values for the signals: states, error codes, flags.": "Именованные списки значений для сигналов: состояния, коды ошибок, флаги.",
-  "Go to the properties": "К свойствам"
+  "Named lists of values for the signals: states, error codes, flags.": "Именованные списки значений для сигналов: состояния, коды ошибок, флаги."
 }

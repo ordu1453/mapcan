@@ -134,14 +134,13 @@ fewer elements.
 
 No standard is binding for the top of a window, but programs with documents have agreed on one since IBM's Common User
 Access (1987), and Windows, macOS and CAD programs still follow it: a menu bar in the order File, Edit, View, the
-program's own menus, Help; the name of the document in the middle; the tree of the project on the left, the work in the
+program's own menus, Help; the name of the document in the title of the window; the tree of the project on the left, the work in the
 middle, the properties of the selection on the right, messages at the bottom. The editor follows it too.
 
 | Place | What is there |
 |---|---|
 | Left | the logo and the menus File, Edit, View, Git, Export, Help |
-| Middle | the name of the file, "Not saved", "view only" or "offline" |
-| Right | Editor / YAML, undo, redo, a newer version, Save, the profile |
+| Right | "Not saved", "view only" or "offline", Editor / YAML, undo, redo, a newer version, Save, the profile |
 
 - Every action is in a menu, so nothing is lost when a narrow window hides the buttons on the right. There is no "More"
   menu.
@@ -169,7 +168,8 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 | Capsule with bus, sender and receivers | **Simplify**: sender and receivers as one line of text with links; the bus is in the path above, receivers are edited in the form |
 | Frame name repeated in the heading of the layout | **Simplify**: only in the page heading |
 | Form that folds into sections | **Simplify**: sections are open; Multiplexing and Object dictionary are folded while they are empty |
-| Number of free bits, Grid and Ribbon, links in long frames | **Keep** |
+| Number of free bits, Grid and Ribbon | **Keep** |
+| Links up and down between the layout, the list and the form | **Remove**: the page scrolls as one. "Back to frame" stays in the heading of a scrolled layout |
 | Page of its own for a signal, layout kept in place | **Keep** |
 
 ### Validation panel

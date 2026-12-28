@@ -6,6 +6,7 @@ import { docLanguages, N_, t } from "../i18n";
 import { duplicateNode, removeSelected } from "../edit";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import { shortDir } from "../paths";
+import { setTitle } from "../native";
 import BrandMark from "./BrandMark.vue";
 import Icon from "./Icon.vue";
 
@@ -57,6 +58,7 @@ function downloadUrl(it: ExportItem) {
 // ---- git
 const git = computed(() => store.git);
 const unsaved = computed(() => !!store.state?.dirty);
+watch(() => store.state?.file, (file) => setTitle(file ? `${file} — mapcan` : t("mapcan — map editor")), { immediate: true });
 const FILE_STATE: Record<string, string> = {
   clean: N_("file is committed"), modified: N_("uncommitted changes"), untracked: N_("file is not tracked by git"),
   ignored: N_("file is excluded by .gitignore"),
@@ -353,10 +355,9 @@ onBeforeUnmount(() => {
       </div>
     </nav>
 
-    <!-- The open file and its state. "Not saved" keeps its place, so nothing moves with an edit -->
+    <!-- The state of the open file; its name is in the title of the window. "Not saved" keeps its place, so nothing moves with an edit -->
     <div class="docfile">
       <template v-if="hasMap">
-        <span class="nm" :title="store.state?.path">{{ store.state?.file }}</span>
         <span v-if="store.state?.readonly" class="state"><Icon name="eye" class="tiny" /> {{ t("view only") }}</span>
         <span v-else class="state unsaved" :class="{ off: !store.state?.dirty }" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
         <span v-if="!store.online" class="state unsaved" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>

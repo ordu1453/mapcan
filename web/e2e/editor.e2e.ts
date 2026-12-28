@@ -557,6 +557,7 @@ test.describe("a map with a long file name, and a newer version of mapcan", () =
 
       const places = () => bar.locator("button:not(.dropdown *):visible").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().x)));
       await expect(bar.getByText("offline")).toHaveCount(0);
+      await expect(page).toHaveTitle(`${name} — mapcan`);
       const before = await places();
       // In one row: nothing overlaps
       expect(before).toEqual([...before].sort((a, b) => a - b));
@@ -766,40 +767,25 @@ test.describe("a map with floats of implied length", () => {
     await expect(page.locator(".mux-bar").getByRole("button", { name: "CELLS_1_3" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  for (const width of [900, 1024]) {
-    test(`the form and the list of a 64-byte frame are one click from its layout, and back: ${width}`, async ({ page, editor }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await openEditor(page, editor);
-      await page.getByRole("searchbox").fill("log_record");
-      await tree(page).getByRole("button", { name: "log_record" }).click();
-      const layout = page.locator(".layout-head");
-      const form = page.locator(".insp");
-      const list = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Signals/ }) });
-      await layout.getByRole("button", { name: "Signals" }).click();
-      await expect(list.getByRole("button", { name: "payload" })).toBeInViewport();
-      await list.getByRole("button", { name: "Layout" }).click();
-      await expect(page.locator('.bg-cell[data-bit="0"]')).toBeInViewport();
-      // Next to the layout there is nothing to go back to
-      await expect(form.getByRole("button", { name: "Layout" })).toBeHidden();
-      await layout.getByRole("button", { name: "Signals" }).click();
-      const scroll = () => page.locator(".content").evaluate((e) => e.scrollTop);
-      const at = await scroll();
-      await list.getByRole("button", { name: "payload" }).click();
+  test("back from a signal of a long frame, its list is where it was", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("log_record");
+    await tree(page).getByRole("button", { name: "log_record" }).click();
+    const payload = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Signals/ }) }).getByRole("button", { name: "payload" });
+    await payload.scrollIntoViewIfNeeded();
+    const scroll = () => page.locator(".content").evaluate((e) => e.scrollTop);
+    const at = await scroll();
+    expect(at).toBeGreaterThan(100);
+    await payload.click();
+    await expect(page.locator(".node-editor h2")).toContainText("payload");
+    await page.locator(".content").evaluate((e) => { e.scrollTop = 420; });
+    await page.locator(".layout-head").getByRole("button", { name: "Back to frame" }).click();
+    await expect(page.locator(".node-editor h2")).toContainText("log_record");
+    await expect.poll(scroll).toBe(at);
+  });
 
-      // The links are there from the keyboard too; the next Tab goes on from the title of the section
-      await layout.getByRole("button", { name: "Properties" }).press("Enter");
-      await expect(form.locator(".insp-title")).toBeFocused();
-      await expect(field(page, "Identifier")).toBeInViewport();
-      await form.getByRole("button", { name: "Layout" }).press("Enter");
-      await expect(page.locator('.bg-cell[data-bit="64"]')).toBeInViewport();
-      await layout.getByRole("button", { name: "Properties" }).click();
-      await form.getByRole("button", { name: "Back to frame" }).click();
-      await expect(page.locator(".node-editor h2")).toContainText("log_record");
-      await expect.poll(scroll).toBe(at);
-    });
-  }
-
-  test("beside the layout the form needs no link, and a drag in a scrolled layout does not move it", async ({ page, editor }) => {
+  test("the way back shows in the heading of a scrolled layout, and a drag in a scrolled layout does not move it", async ({ page, editor }) => {
     await page.setViewportSize({ width: 1440, height: 800 });
     await openEditor(page, editor);
     await page.getByRole("searchbox").fill("payload");
