@@ -22,9 +22,9 @@ button, .button {
   display: inline-flex; align-items: center; gap: 4px; padding: 0 12px; border: 0;
   border-radius: var(--radius); background: none; cursor: pointer; text-decoration: none; white-space: nowrap;
 }
-button:not([class]), button.small, .button, button.tab-add, button.ne-back { color: var(--accent); }
+button:not([class]), button.small, .button, button.ne-back { color: var(--accent); }
 button:hover:not(:disabled), .button:hover { background: var(--hover); }
-button:not([class]):hover:not(:disabled), button.small:hover:not(:disabled), .button:hover, button.tab-add:hover:not(:disabled) { color: var(--accent-hover); }
+button:not([class]):hover:not(:disabled), button.small:hover:not(:disabled), .button:hover { color: var(--accent-hover); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary, .button.primary-link { background: var(--accent); color: var(--accent-fg); }
 button.primary:hover:not(:disabled), .button.primary-link:hover { background: var(--accent-hover); color: var(--accent-fg); }
@@ -204,31 +204,8 @@ button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width:
 .tbadge.warning { color: var(--warning); }
 .tbadge.info { color: var(--info); }
 .tbadge.nested { opacity: 0.6; }
-/* Frames of a device in two groups: a quiet header and a line of the direction's colour beside the frames */
-.tree-group { padding-right: 8px; }
-.tree-group button {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 24px; padding: 0; border: 0; background: none;
-  color: var(--fg); font: inherit; font-size: var(--text-s); font-weight: 600; text-align: left; cursor: pointer;
-}
-.tree-group button:hover { background: var(--hover); }
-.tree-group button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.tree-group .chev { color: var(--muted); }
-/* A search shows everything it finds: there is nothing to fold */
-.tree-group button:disabled { opacity: 1; }
-.tree-group button:disabled .chev { visibility: hidden; }
-.tree-group .dir { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tree-group.tx .dir { color: var(--ok); }
-.tree-group.rx .dir { color: var(--warning); }
-.tree-group .gcount { margin-left: auto; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
-.tree li.grp-tx, .tree li.grp-rx { position: relative; }
-.tree li.grp-tx::before, .tree li.grp-rx::before {
-  content: ""; position: absolute; left: var(--rule); top: 0; bottom: 0; width: 2px; border-radius: 0; pointer-events: none;
-  background: color-mix(in srgb, var(--ok) 55%, var(--line));
-}
-.tree li.grp-rx::before { background: color-mix(in srgb, var(--warning) 55%, var(--line)); }
-
 /* ------------------------------------------------------------------ node editor */
-.node-editor { container: ne / inline-size; padding: 16px 16px 32px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
+.node-editor { container: ne / inline-size; padding: 16px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
 /* The actions stay at the top right; a long heading wraps beside them */
 .ne-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
 .ne-head h2 { font-size: var(--text-xl); display: flex; align-items: center; gap: 8px; margin: 0; }
@@ -239,7 +216,7 @@ button.twisty, button.twisty:hover:not(:disabled) { display: inline-flex; width:
    and on a bus, a device and the document the heading and the tabs stay on top while the content scrolls */
 .ne-top { display: flex; flex-direction: column; gap: 12px; }
 .ne-top.tabbed { position: sticky; top: 0; z-index: 6; background: var(--bg); margin: -16px -16px 0; padding: 16px 16px 8px; }
-.ne-top .structure-bar, .ne-top .doc-tabs { margin: 0; }
+.ne-top .doc-tabs { margin: 0; }
 @media (max-height: 560px) { .ne-top.tabbed { position: static; } }
 .ne-back { flex: none; margin-left: -8px; }
 .ne-head h2:focus { outline: none; }
@@ -269,19 +246,18 @@ button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; st
 
 /* ------------------------------------------------------------------ the frame workspace */
 /* Every node: its content on the left (the bit map and the list of signals, the frames, the devices), its form on the
-   right. The page has one scrollbar; the shorter column stays in view while the longer one scrolls (NodeEditor.vue) */
+   right. The two columns scroll together, as one page. The form of a frame or a signal is wide, with its short fields
+   three in a row, so that it is about as high as the layout with its list; the form of a bus or a device is short, and
+   its tables get the room */
 .node-editor.workspace { max-width: 1360px; }
 .ne-plain { display: contents; }
-.ne-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
-/* Tables need the room more than a short form does */
+.ne-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .hub .ne-split { grid-template-columns: minmax(0, 1fr) 300px; }
-.ne-main { position: sticky; top: var(--stick-main, 0); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.ne-side { position: sticky; top: var(--stick-side, 0); min-width: 0; }
+.ne-main, .ne-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 /* The form goes under the layout by the width of the editor itself, not of the window: the tree takes ~320px of the
-   window, and the bit grid and the signal table need ~550px beside the 340px form */
+   window, and the bit grid and the signal table need ~460px beside the form */
 @container ne (max-width: 900px) {
   .ne-split, .hub .ne-split { grid-template-columns: minmax(0, 1fr); }
-  .ne-main, .ne-side { position: static; }
 }
 /* A table that does not fit scrolls inside its card; the bits and the types do not break in the middle */
 .card:has(> table.list) { overflow-x: auto; }
@@ -306,6 +282,12 @@ table.list td.mono { white-space: nowrap; }
 .insp .form-grid > .field { grid-column: 1 / -1; }
 .insp .form-grid > .field.half, .insp .form-grid > .field.bool { grid-column: span 1; }
 .insp .form-grid.pair > .field.wide { grid-column: 1 / -1; }
+.node-editor.workspace:not(.hub) .insp .form-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); padding-bottom: 12px; }
+.node-editor.workspace:not(.hub) .insp .form-grid > .field, .node-editor.workspace:not(.hub) .insp .form-grid.pair > .field.wide { grid-column: span 3; }
+.node-editor.workspace:not(.hub) .insp .form-grid > .field.half, .node-editor.workspace:not(.hub) .insp .form-grid > .field.bool { grid-column: span 2; }
+.node-editor.workspace:not(.hub) .insp .form-grid > .field:has(.chips) { grid-column: 1 / -1; }
+/* A label of two lines beside a label of one: the inputs stay on one line (a message under a field takes its own place) */
+.insp .form-grid:not(:has(.field-msg, .field-hint)) > .field { align-self: end; }
 .insp .req-note { margin: 8px 4px 0; }
 @media (prefers-reduced-motion: reduce) { .sec-toggle .i { transition: none; } }
 
@@ -594,6 +576,8 @@ td input:disabled { color: var(--muted); }
 .card > h3 > .jumps { margin-left: auto; align-self: center; }
 .card > h3.layout-head > .jumps, .card > h3 > .jumps + .card-actions { margin-left: 0; }
 @container ne (max-width: 560px) { .layout-head .jumps .lb { display: none; } }
+/* Beside the form the layout is narrow: its links are icons, so the heading keeps one line */
+@container ne (min-width: 901px) and (max-width: 1100px) { .layout-head .jumps .lb { display: none; } }
 .insp-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
 .layout-head .layout-meta { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-weight: 400; }
 .layout-head .free { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
@@ -897,14 +881,11 @@ h2 .renamable.mono:not(.secondary) { font-size: var(--text-l); }
 .suggest-list button.current { background: var(--accent-soft); font-weight: 600; }
 
 /* Structures belong to a bus or device; the tree remains focused on traffic. */
-.structure-nav { position: relative; z-index: 1; }
-.structure-bar { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; margin-bottom: 12px; box-shadow: inset 0 -1px var(--line); }
-.structure-bar .spacer { flex: 1; }
 .structure-tabs { gap: 0 24px; }
 .structure-tabs .tab { min-height: 40px; }
 .doc-tabs { box-shadow: inset 0 -1px var(--line); }
-.structure-nav .structure-add { margin: 8px 0 16px; }
 .structure-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.structures .structure-add { margin: 0 0 8px; }
 .structure-add input { flex: 1; min-width: 110px; }
 .structure-values input:not([type="checkbox"]) { min-width: 140px; }
 .od-table .od-dev { text-align: center; }

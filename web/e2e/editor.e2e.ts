@@ -304,7 +304,7 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(facts).toHaveText("byte 1, bits 8–15");
   });
 
-  test("a page has one scrollbar; the shorter column stays in view while the longer one scrolls", async ({ page, editor }) => {
+  test("a page has one scrollbar, and its columns scroll together", async ({ page, editor }) => {
     await page.setViewportSize({ width: 1280, height: 700 });
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
@@ -314,9 +314,12 @@ test.describe("a map opened by mapcan serve", () => {
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).click();
     await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
     expect(await scrollers()).toEqual(["content"]);
-    await page.locator(".content").evaluate((e) => { e.scrollTop = e.scrollHeight; });
-    await expect(page.locator(".insp").getByRole("textbox", { name: "Note" })).toBeInViewport();
-    await expect(page.locator('.bg-cell[data-bit="16"]')).toBeInViewport();
+    const tops = async () => Promise.all([".ne-main", ".ne-side"].map(async (s) => (await page.locator(s).boundingBox())!.y));
+    const before = await tops();
+    const by = await page.locator(".content").evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; });
+    expect(by).toBeGreaterThan(0);
+    const after = await tops();
+    for (const i of [0, 1]) expect(Math.abs(before[i] - after[i] - by)).toBeLessThanOrEqual(1);
   });
 
   // In a narrow window the heading of the frame takes more lines than that of a signal; in a low one the page is scrolled
@@ -640,10 +643,41 @@ test.describe("the keys of menus, tabs and dialogs", () => {
     const objects = page.getByRole("tab", { name: "Objects" });
     await expect(objects).toHaveAttribute("aria-selected", "true");
     await expect(objects).toBeFocused();
-    await page.locator(".tab-add").click();
+    await page.keyboard.press("ArrowLeft");
+    await page.locator(".structures").getByRole("button", { name: "+ Structure" }).click();
     await expect(page.locator(".structure-add")).toBeVisible();
     await select(page, "Traction drive");
     await expect(page.locator(".structure-add")).toHaveCount(0);
+  });
+
+  test("structures are added, opened and removed in the list on the overview; the tabs only go to them", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Traction drive");
+    const list = page.locator(".structures");
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+    await list.getByRole("button", { name: "+ Structure" }).click();
+    await list.getByRole("combobox", { name: "Identifier" }).fill("modes");
+    await list.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(tab("modes")).toHaveAttribute("aria-selected", "true");
+    await tab("Overview").click();
+    const row = list.getByRole("row", { name: /modes/ });
+    await expect(row).toContainText("Enumeration");
+    await row.getByRole("button", { name: "modes" }).click();
+    await expect(tab("modes")).toHaveAttribute("aria-selected", "true");
+    await tab("Overview").click();
+    await row.getByRole("button", { name: "Remove structure" }).click();
+    await expect(row).toHaveCount(0);
+    await expect(tab("modes")).toHaveCount(0);
+  });
+
+  test("the frames of a device are in the tree without group rows, the sent ones first", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Traction drive");
+    const dirs = await tree(page).locator(".tree-row .ticon.frame").evaluateAll((all) => all.map((x) => (x.classList.contains("rx") ? "rx" : "tx")));
+    expect(dirs).toContain("tx");
+    expect(dirs).toContain("rx");
+    expect(dirs).toEqual([...dirs].sort().reverse());
+    await expect(tree(page).getByText(/^(Transmits|Receives)$/)).toHaveCount(0);
   });
 });
 
@@ -658,8 +692,6 @@ test.describe("a CANopen map with frames of other devices", () => {
     const link = tree(page).locator(".tree-row.link.match");
     await expect(link.getByRole("img", { name: "receiver link" })).toBeVisible();
     await expect(link).toHaveAttribute("title", /Receives the frame from/);
-    // A group counts the frames the search shows
-    await expect(tree(page).locator(".tree-group .gcount")).toHaveText(["1", "1"]);
   });
 
   /** Tab until the control with this name has the focus. */
@@ -850,7 +882,7 @@ test.describe("the start screen", () => {
     await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
   });
 
-  test("a message of a collapsed frame group moves to the group, and then to the device", async ({ page, editor }) => {
+  test("a message of a frame is on its closed device, and on the frame when the device is open", async ({ page, editor }) => {
     const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
     writeFileSync(join(editor.dir, "broken.yaml"), broken);
     await page.goto(editor.url);
@@ -860,11 +892,8 @@ test.describe("the start screen", () => {
     const device = tree(page).locator(".tree-row", { hasText: "Pump" }).first();
     await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // the device is closed: the frame's message is on it
     await device.click();
-    const group = tree(page).locator(".tree-group.tx");
-    await expect(group.locator(".tbadge")).toHaveCount(0);                    // the frame is visible with its own icon
-    await group.getByRole("button").click();                                    // collapse the group
-    await expect(group.locator(".tbadge.error")).toBeVisible();               // the message moved to the group
-    await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // and to the device
+    await expect(tree(page).locator(".tree-row:has(.ticon.frame) .tbadge.error")).toBeVisible();
+    await expect(device.locator(".tbadge")).toHaveCount(0);
   });
 
   test("a DBC file is imported as a map next to it (#128)", async ({ page, editor }) => {

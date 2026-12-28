@@ -23,6 +23,7 @@ import HistoryEditor from "./HistoryEditor.vue";
 import InlineRename from "./InlineRename.vue";
 import StructureImport from "./StructureImport.vue";
 import StructureNavigation from "./StructureNavigation.vue";
+import StructuresCard from "./StructuresCard.vue";
 import StructuresPanel from "./StructuresPanel.vue";
 import { effectiveStructure, structureNames, structureOwner as valueOwner } from "../structures";
 import ObjectsTable from "./ObjectsTable.vue";
@@ -571,19 +572,14 @@ const scroller = () => root.value?.closest<HTMLElement>(".content") ?? null;
 // A node selected in the bit map leaves it where it is on the screen: the next press drags what this click has selected.
 // The header and the page of a signal may be shorter than those of the frame; the difference is held as empty space.
 const held = ref({ top: 0, height: 0 });
-/** Where the column with the bit map stays while the longer form beside it scrolls; null: its usual place. */
-const pinned = ref<number | null>(null);
-const release = () => { held.value = { top: 0, height: 0 }; pinned.value = null; look(); };
+const release = () => { held.value = { top: 0, height: 0 }; };
 const gridTop = () => root.value?.querySelector(".bitgrid-wrap")?.getBoundingClientRect().top ?? 0;
 async function keepLayout(change: () => unknown) {
   const y = gridTop();
   await change();
-  // Out of the way of the scrolling below: the column is put back where the click left it
-  pinned.value = -99999;
-  look();
   await nextTick();
   const el = scroller();
-  if (!el || !objectPage.value) { pinned.value = null; look(); return; }
+  if (!el || !objectPage.value) return;
   const down = gridTop() - y;
   if (down > 0) {
     held.value = { ...held.value, height: el.scrollTop + down + el.clientHeight };
@@ -591,15 +587,9 @@ async function keepLayout(change: () => unknown) {
   }
   el.scrollTop += down;
   const up = y - gridTop();
-  if (up > 0) {
-    held.value = { ...held.value, top: held.value.top + up };
-    await nextTick();
-  }
-  pinned.value = mainCol.value ? mainCol.value.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
-  look();
+  if (up > 0) held.value = { ...held.value, top: held.value.top + up };
 }
 watch(() => !!objectPage.value, (on) => { if (!on) release(); });
-watch(() => pathKey(path.value), () => { pinned.value = null; }, { flush: "sync" });
 onMounted(() => window.addEventListener("resize", release));
 onBeforeUnmount(() => window.removeEventListener("resize", release));
 // The bit map of a long frame takes several screens: links lead from it to what is below it (the form in a narrow window,
@@ -611,7 +601,6 @@ const propsCard = ref<HTMLElement | null>(null);
 const away = ref({ propsBelow: false, props: false, list: false, layout: false, back: false, over: false });
 function look() {
   const el = scroller();
-  if (el) measure(el);
   const card = layoutCard.value;
   if (!el || !card || !workspace.value) return;
   const view = el.getBoundingClientRect();
@@ -619,25 +608,13 @@ function look() {
   const top = (x: Element | null | undefined) => x?.getBoundingClientRect().top ?? 0;
   // A heading with a line or two under it counts as in view
   const below = (x: HTMLElement | null) => !!x && top(x) > view.bottom - 80;
+  const gone = (x: HTMLElement | null) => !!x && x.getBoundingClientRect().bottom < view.top + 80;
   const byte = card.querySelector(".bg-cell.selected, .rb-sig.sel") ?? card.querySelector(".bitgrid-wrap");
   const back = root.value?.querySelector(".ne-back");
-  const next = { propsBelow: top(propsCard.value) >= layout.bottom, props: below(propsCard.value), list: below(listCard.value),
+  const next = { propsBelow: top(propsCard.value) >= layout.bottom, props: below(propsCard.value) || gone(propsCard.value), list: below(listCard.value),
     layout: !!byte && byte.getBoundingClientRect().top < view.top, back: !!back && back.getBoundingClientRect().bottom < view.top,
     over: layout.top < view.top };
   if (JSON.stringify(next) !== JSON.stringify(away.value)) away.value = next;
-}
-// The page has one scrollbar. Of its two columns the shorter one stays in view while the longer one scrolls; one that is
-// taller than the window stops when its end is reached
-const mainCol = ref<HTMLElement | null>(null);
-const sideCol = ref<HTMLElement | null>(null);
-const stick = ref({ main: 0, side: 0 });
-function measure(el: HTMLElement) {
-  const head = root.value?.querySelector<HTMLElement>(".ne-top.tabbed");
-  const top = head && getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0;
-  const of = (col: HTMLElement | null) => (col ? Math.min(top, el.clientHeight - col.offsetHeight - 12) : 0);
-  const main = of(mainCol.value);
-  const next = { main: pinned.value === null ? main : Math.min(main, pinned.value), side: of(sideCol.value) };
-  if (next.main !== stick.value.main || next.side !== stick.value.side) stick.value = next;
 }
 let sizes: ResizeObserver | null = null;
 onMounted(() => {
@@ -647,10 +624,6 @@ onMounted(() => {
   sizes.observe(root.value!);
 });
 onBeforeUnmount(() => { scroller()?.removeEventListener("scroll", look); sizes?.disconnect(); });
-watch([mainCol, sideCol], (now, before) => {
-  for (const x of before) if (x) sizes?.unobserve(x);
-  for (const x of now) if (x) sizes?.observe(x);
-});
 watch([() => pathKey(path.value), layoutView, propsCard, listCard], () => nextTick(look));
 /** The signal under the pointer in the bit map and its row in the list: pointing at one marks the other. */
 const hoverName = ref<string | null>(null);
@@ -1014,8 +987,8 @@ async function setSelector(e: Event) {
            { device: viaLabel }) }}
     </div>
 
-    <div :class="wide ? 'ne-split' : 'ne-plain'" :style="{ '--stick-main': stick.main + 'px', '--stick-side': stick.side + 'px' }">
-    <div ref="mainCol" :class="wide ? 'ne-main' : 'ne-plain'">
+    <div :class="wide ? 'ne-split' : 'ne-plain'">
+    <div :class="wide ? 'ne-main' : 'ne-plain'">
     <!-- Bit map for a frame, a signal, a flag -->
     <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" ref="layoutCard" class="card">
       <h3 class="layout-head" :class="{ stuck: workspace, over: away.over }" tabindex="-1">
@@ -1023,15 +996,15 @@ async function setSelector(e: Event) {
         <template v-else>{{ t("Frame layout") }}
           <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span></template>
         <span v-if="workspace" class="jumps">
-          <button v-if="away.propsBelow" type="button" class="small" :class="{ away: away.props }" :title="t('Go to the properties, below the layout')"
-                  @click="jump(propsCard)"><Icon name="down" />{{ t("Properties") }}</button>
+          <button v-if="propsCard" type="button" class="small" :class="{ away: away.props }" :title="t('Go to the properties')"
+                  :aria-label="t('Properties')" @click="jump(propsCard)"><Icon :name="away.propsBelow ? 'down' : 'up'" /><span class="lb">{{ t("Properties") }}</span></button>
           <!-- With the form in view, its own link is enough -->
           <button v-if="objectPage" type="button" class="small" :class="{ away: away.back && (away.props || !away.propsBelow) }" :title="objectPage.back + ' (Esc)'"
                   :aria-label="objectPage.back" @click="goUp(objectPage.parent, $event, true)">
             <Icon name="back" /><span class="lb">{{ objectPage.back }}</span></button>
           <button v-if="kind === 'frame'" type="button" class="small" :class="{ away: away.list }"
                   :title="canopen ? t('Go to the list of objects, below the layout') : t('Go to the list of signals, below the layout')"
-                  @click="jump(listCard)"><Icon name="down" />{{ canopen ? t("Objects") : t("Signals") }}</button>
+                  :aria-label="canopen ? t('Objects') : t('Signals')" @click="jump(listCard)"><Icon name="down" /><span class="lb">{{ canopen ? t("Objects") : t("Signals") }}</span></button>
         </span>
         <span v-if="!isSdoFrame" class="layout-meta">
           <span v-if="!objectPage" class="free">
@@ -1259,7 +1232,7 @@ async function setSelector(e: Event) {
       <p v-else class="muted">{{ t("No entries yet.") }}</p>
     </section>
     </div>
-    <div ref="sideCol" :class="wide ? 'ne-side' : 'ne-plain'">
+    <div :class="wide ? 'ne-side' : 'ne-plain'">
     <!-- An SDO frame has no properties: anyone may send requests, its layout is the standard one -->
     <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" ref="propsCard" class="card" :class="{ insp: wide }">
       <div v-if="wide" class="insp-title" tabindex="-1">{{ t("Properties") }}
@@ -1368,6 +1341,7 @@ async function setSelector(e: Event) {
       <p v-if="wide && hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</p>
     </section>
 
+    <StructuresCard v-if="hub" :owner="path" @select="selectStructure" />
     <DocumentRequisites v-if="docPdf" />
     <HistoryEditor v-if="kind === 'history' || kind === 'revision'" :path="path" />
 

@@ -1,5 +1,6 @@
 import { getAt, isCanopen, type Data } from "./model";
 import type { Path } from "./types";
+import { t } from "./i18n";
 
 export interface ValueStructure {
   title?: string;
@@ -64,4 +65,19 @@ export function effectiveStructure(data: Data, owner: Path, name: string): Value
 
 export function structureOwner(path: Path): Path {
   return path[2] === "devices" ? path.slice(0, 4) : path.slice(0, 2);
+}
+
+/** The pages of a bus or a device beside its overview: the object dictionary ("objects") and the value structures. */
+export function structurePages(data: Data, owner: Path): string[] {
+  const bus = getAt(data, owner.slice(0, 2));
+  const own = getAt(data, owner);
+  const locked = (bus?.objects ?? []).some((o: Data) => o?.locked);
+  const objects = isCanopen(bus) && (own?.objects_enabled !== false || (owner.length === 4 && bus?.objects_enabled !== false && locked));
+  return [...(objects ? ["objects"] : []), ...structureNames(data, owner)];
+}
+
+export function structureTitle(data: Data, owner: Path, name: string): string {
+  if (name === "objects") return t("Objects");
+  const title = effectiveStructure(data, owner, name)?.title;
+  return title === "States" ? t("States") : title || name;
 }

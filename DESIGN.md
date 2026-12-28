@@ -155,7 +155,7 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 |---|---|
 | Two-line rows | **Back**: one line, the name on the left and the ID on the right, all IDs in one column. A severity icon stands before the ID |
 | Bit rate and counts of devices, frames and signals in each row | **Simplify**: on the page of the node and in the tooltip |
-| Transmits / Receives as separate levels | **Keep**: the groups fold and show their counts, which helps on devices with dozens of frames |
+| Transmits / Receives as separate levels | **Remove**: the frames stand directly under the device, the sent ones first, then the received ones. The icon of a frame shows its direction by colour and arrow |
 | Search that lists signals, keyboard access, severity icons, SVG arrows | **Keep** |
 
 ### Page of a frame
@@ -163,7 +163,7 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 | What | Decision |
 |---|---|
 | Bits as separate rounded blocks | **Back**: a table with visible lines between bits and bytes, also inside a signal |
-| Properties beside the layout, with a scrollbar of their own | **Simplify**: beside the layout, one scrollbar for the page. The shorter column stays in view while the longer one scrolls |
+| Properties beside the layout, with a scrollbar of their own | **Simplify**: beside the layout, one scrollbar for the page, and both columns scroll together: nothing scrolls or sticks on its own beside something that moves. The form has its short fields three in a row, so it is about as high as the layout and the page rarely scrolls |
 | Strip under the layout with the values under the pointer | **Simplify**: a tip beside the pointer at rest. The place of a selected signal is beside its heading |
 | Layout and list of signals | Pointing at a signal in one marks it in the other |
 | Capsule with bus, sender and receivers | **Simplify**: sender and receivers as one line of text with links; the bus is in the path above, receivers are edited in the form |
@@ -183,6 +183,7 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 | Capsules beside the headings of the document, the history, a bus and a device | **Simplify**: removed, the page itself shows these values. A bus keeps its protocol and bit rate as text |
 | Tabs of the document, a bus and a device | **Simplify**: words on a line with the open one underlined, as on the start screen |
 | Properties of the document, a bus and a device | On the right, as on a frame; under the tables when the page is narrower than 900 px |
+| "+ Structure" and "Remove structure" beside the tabs of a bus or a device | Tabs only go from page to page. Structures are added and removed in a **Structures** list on the overview, like devices and frames |
 | Columns of ticks in the object dictionary and in structures | Headed with words ("In map", "Locked"), not icons |
 | Editor / YAML, Grid / Ribbon, Enumeration / Bit mask | Underlined, as tabs |
 | Menu "…" beside the tabs | **Keep**, only where it has an action |
