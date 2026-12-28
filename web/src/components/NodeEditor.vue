@@ -664,8 +664,8 @@ const docTab = ref<"overview" | "pdf">("overview");
 const docOverview = computed(() => kind.value === "document" && docTab.value === "overview");
 const docPdf = computed(() => kind.value === "document" && docTab.value === "pdf");
 const wide = computed(() => workspace.value || hub.value || docOverview.value);
-// The sections of the inspector fold only when there are several; a lone section is just the form
-const accordion = computed(() => wide.value && sections.value.length + (muxControl.value ? 1 : 0) > 1);
+// Names over the sections of the inspector only when there are several; a lone section is just the form
+const several = computed(() => wide.value && sections.value.length + (muxControl.value ? 1 : 0) > 1);
 const history = computed<any[]>(() => data.value?.document?.history ?? []);
 /** The capsule of the document and of its history: a few facts in one line. */
 const infoCapsule = computed<Array<{ text: string; tone?: string }> | null>(() => {
@@ -690,47 +690,14 @@ const infoCapsule = computed<Array<{ text: string; tone?: string }> | null>(() =
   return null;
 });
 
-/** The capsule over the heading: the bus, the sender and the receivers of the frame. */
-const capsule = computed(() => {
-  if (!workspace.value || kind.value !== "frame") return null;
-  const bp = path.value.slice(0, 2);
-  const bus = getAt(data.value, bp);
-  return { busPath: bp, bus: displayName(bus, lang.value),
-    speed: typeof bus?.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "" };
-});
-const receiversMenu = ref(false);
-watch(() => pathKey(path.value), () => { receiversMenu.value = false; });
-function closeReceivers(e: Event) {
-  if (!(e.target as HTMLElement | null)?.closest(".cap-wrap")) receiversMenu.value = false;
-}
-function onReceiversKey(e: KeyboardEvent) {
-  if (e.key === "Escape" && receiversMenu.value) { receiversMenu.value = false; e.preventDefault(); }
-}
-onMounted(() => { document.addEventListener("click", closeReceivers); window.addEventListener("keydown", onReceiversKey, true); });
-onBeforeUnmount(() => { document.removeEventListener("click", closeReceivers); window.removeEventListener("keydown", onReceiversKey, true); });
-const receiversLabel = computed(() => {
-  const r = route.value?.receivers ?? [];
-  return !r.length ? t("no receivers") : r.length <= 3 ? r.map((x) => x.label).join(", ") : t("{n} receivers", { n: r.length });
-});
-/** Receivers written in the frame itself (the only ones that can be removed from here). */
-const writtenReceivers = computed<string[]>(() => (framePath.value && getAt(data.value, [...framePath.value, "receivers"])) || []);
-/** Devices of the bus that could receive the frame: not its sender, not yet receivers. */
-const receiverCandidates = computed(() => {
-  const taken = new Set([route.value?.sender?.name, ...(route.value?.receivers ?? []).map((r) => r.name)]);
-  return formCtx.value.devices.filter((d) => !taken.has(d.name));
-});
-function addReceiver(name: string) {
-  if (!framePath.value) return;
-  void actions.apply([{ op: "set", path: [...framePath.value, "receivers"], value: [...writtenReceivers.value, name] }]);
-}
-
-// The inspector's sections fold like an accordion: one is open, the first by default; each kind remembers its own
-const openSections = ref<Record<string, string>>({});
-const sectionName = (title: string | undefined) => title ?? "General";
-const isOpen = (title: string | undefined) =>
-  (openSections.value[kind.value] ?? sectionName(sections.value[0]?.title)) === sectionName(title);
+// The sections of the form are open. Those that few maps need are folded while they are empty
+const RARE = ["Multiplexing", "Object dictionary"];
+const foldable = (title: string | undefined) => wide.value && RARE.includes(title ?? "");
+const toggled = ref<Record<string, boolean>>({});
+const sectionKey = (title: string | undefined) => `${pathKey(path.value)}:${title ?? "General"}`;
+const isOpen = (title: string | undefined) => !foldable(title) || (toggled.value[sectionKey(title)] ?? sectionSummary(title) !== "");
 function toggleSection(title: string | undefined) {
-  openSections.value = { ...openSections.value, [kind.value]: isOpen(title) ? "-" : sectionName(title) };
+  toggled.value = { ...toggled.value, [sectionKey(title)]: !isOpen(title) };
 }
 /** The section with the field at this path of the node; null if no field of the form is there. */
 function sectionOf(p: Path) {
@@ -745,28 +712,20 @@ watch(() => store.focusPath, (p) => {
   const sec = p ? sectionOf(p) : null;
   if (sec && !isOpen(sec.title)) toggleSection(sec.title);
 });
-/** One line for a folded section: the values it holds. */
-function sectionSummary(sec: { custom: string | null; fields: FieldDef[] }): string {
-  if (sec.custom === "position" && rsignal.value) {
-    return t("bits {range}", { range: rangeLabel(Math.min(...rsignal.value.occupied), Math.max(...rsignal.value.occupied)) });
+/** One line for a folded section: the values it holds; empty if it has none. */
+function sectionSummary(title: string | undefined): string {
+  if (kind.value === "frame" && title === "Multiplexing") {
+    return muxControl.value?.selector ? t("sent at certain selector values: {n}", { n: muxControl.value.switched }) : "";
   }
   const parts: string[] = [];
-  if (sec.custom === "transmission" && txMode.value) {
-    parts.push(txMode.value === "cyclic_event" ? t("cyclic and on event") : txMode.value === "cyclic" ? t("cyclic")
-      : txMode.value === "event" ? t("on event") : t("on request"));
-    if (txCyclic.value && txCycle.value != null) parts.push(`${txCycle.value} ms`);
-    return parts.join(", ");
-  }
-  for (const f of sec.fields) {
+  for (const f of sections.value.find((sec) => sec.title === title)?.fields ?? []) {
     const v = shownValue(f);
-    if (typeof v === "number" && f.type === "hex") parts.push(hex(v, ({ id: 3, pgn: 4, index: 4 } as Record<string, number>)[f.key] ?? 2));
+    if (typeof v === "number" && f.type === "hex") parts.push(hex(v, f.key === "index" ? 4 : 2));
     else if (Array.isArray(v)) { if (v.length) parts.push(v.join(", ")); }
     else if (v != null && v !== "" && v !== false && typeof v !== "object") parts.push(String(v));
   }
-  return parts.slice(0, 4).join(", ");
+  return parts.join(", ");
 }
-const muxSummary = computed(() => (muxControl.value?.selector
-  ? t("sent at certain selector values: {n}", { n: muxControl.value.switched }) : t("off")));
 
 /** Exchange of the device, computed from the senders and receivers of all frames of the bus. */
 const exchange = computed(() => {
@@ -969,46 +928,18 @@ async function setSelector(e: Event) {
           <span v-if="kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
           <span v-if="objectPage" class="tag">{{ objectPage.label }}</span>
         </h2>
-        <!-- A frame: the bus, the sender and the receivers in one capsule -->
-        <div v-if="capsule" class="cap-wrap">
-          <div class="cap">
-            <button type="button" class="cap-seg" :title="t('Bus')" :data-open="pathKey(capsule.busPath)" @click="openNode(capsule.busPath, $event)">
-              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h13M4 8V5.5M8 8V5.5M12 8V5.5M4 8v2.5M8 8v2.5M12 8v2.5" /></svg>
-              <SepText :text="capsule.bus" /><span v-if="capsule.speed" class="u">{{ capsule.speed }}</span>
-            </button>
-            <button v-if="route?.sender" type="button" class="cap-seg tx" :disabled="!route.sender.path" :title="t('Sender')"
-                    :data-open="route.sender.path ? pathKey(route.sender.path) : undefined" @click="openNode(route.sender.path!, $event)">
-              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>
-              <SepText :text="route.sender.label" />
-            </button>
-            <span v-else class="cap-seg plain muted">{{ t("Sender") }}: {{ t("outside the map") }}</span>
-            <button type="button" class="cap-seg rx" :title="t('Receivers')" aria-haspopup="menu" :aria-expanded="receiversMenu"
-                    @click.stop="receiversMenu = !receiversMenu">
-              <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>
-              {{ receiversLabel }}
-              <svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
-            </button>
-          </div>
-          <div v-if="receiversMenu" class="cap-menu" role="menu">
-            <h6>{{ t("Receives this frame") }}</h6>
-            <div v-for="r in route?.receivers ?? []" :key="r.name" class="cap-item">
-              <button type="button" class="cap-open" role="menuitem" :disabled="!r.path" @click="openNode(r.path!, $event); receiversMenu = false">{{ r.label }}</button>
-              <button v-if="!readonly && writtenReceivers.includes(r.name)" type="button" class="icon danger"
-                      :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
-                      @click.stop="stopReceiving(framePath!, r.name)">
-                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
-              </button>
-            </div>
-            <p v-if="!route?.receivers.length" class="muted cap-empty">{{ t("no receivers") }}</p>
-            <template v-if="!readonly && receiverCandidates.length">
-              <h6 class="cap-add">{{ t("Add receiver") }}</h6>
-              <button v-for="d in receiverCandidates" :key="d.name" type="button" role="menuitem" class="cap-item add"
-                      @click="addReceiver(d.name)">
-                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ d.label }}
-              </button>
-            </template>
-          </div>
-        </div>
+        <!-- A frame: who sends it and who receives it; the receivers are edited in the form -->
+        <p v-if="route && kind === 'frame'" class="frame-route">
+          <span class="muted">{{ t("Sender") }}:</span>
+          <button v-if="route.sender?.path" type="button" class="node-link" :data-open="pathKey(route.sender.path)" @click="openNode(route.sender.path, $event)"><SepText :text="route.sender.label" /></button>
+          <span v-else-if="route.sender"><SepText :text="route.sender.label" /></span>
+          <span v-else class="muted">{{ t("outside the map") }}</span>
+          <span class="muted to"><Icon name="arrow" class="inl" /> {{ t("Receivers") }}:</span>
+          <span v-for="(r, i) in route.receivers" :key="r.name">
+            <button v-if="r.path" type="button" class="node-link" :data-open="pathKey(r.path)" @click="openNode(r.path, $event)">{{ r.label }}</button><template v-else>{{ r.label }}</template><template v-if="i < route.receivers.length - 1">,</template>
+          </span>
+          <span v-if="!route.receivers.length" class="muted">{{ t("none") }}</span>
+        </p>
         <div v-else-if="hubCapsule" class="cap-wrap">
           <div class="cap">
             <button v-if="kind === 'device'" type="button" class="cap-seg" :title="t('Bus')" @click="goUp(hubCapsule.busPath, $event)">
@@ -1082,18 +1013,6 @@ async function setSelector(e: Event) {
       <button v-if="d.code === 'rx-duplicate' && rxTwin && !readonly" class="small fix"
               @click="receiveFrame(path, rxTwin.path)">{{ t("Receive frame {frame}", { frame: rxTwin.label }) }}</button>
     </div>
-    <p v-if="route && !workspace && kind === 'frame'" class="frame-route">
-      <span class="muted">{{ t("Sender") }}:</span>
-      <button v-if="route.sender?.path" type="button" class="node-link" :data-open="pathKey(route.sender.path)" @click="openNode(route.sender.path, $event)"><SepText :text="route.sender.label" /></button>
-      <span v-else-if="route.sender"><SepText :text="route.sender.label" /></span>
-      <span v-else class="muted">{{ t("outside the map") }}</span>
-      <span class="muted"><Icon name="arrow" class="inl" /> {{ t("Receivers") }}:</span>
-      <template v-for="(r, i) in route.receivers" :key="r.name">
-        <span v-if="i" class="muted">, </span>
-        <button v-if="r.path" type="button" class="node-link" :data-open="pathKey(r.path)" @click="openNode(r.path, $event)">{{ r.label }}</button><span v-else>{{ r.label }}</span>
-      </template>
-      <span v-if="!route.receivers.length" class="muted">—</span>
-    </p>
     <div v-if="kind === 'frame' && store.selectedVia" class="banner info">
       {{ t("The frame is described at its sender; {device} receives it. Delete or ✕ stops receiving it and keeps the frame.",
            { device: viaLabel }) }}
@@ -1105,7 +1024,7 @@ async function setSelector(e: Event) {
     <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" ref="layoutCard" class="card">
       <h3 class="layout-head" :class="{ stuck: workspace, over: away.over }" tabindex="-1">
         <template v-if="objectPage">{{ t("Position in the frame") }}</template>
-        <template v-else>{{ t("Frame layout") }} <span class="chip">{{ frameData?.name }}</span>
+        <template v-else>{{ t("Frame layout") }}
           <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span></template>
         <span v-if="workspace" class="jumps">
           <button v-if="away.propsBelow" type="button" class="small" :class="{ away: away.props }" :title="t('Go to the properties, below the layout')"
@@ -1357,16 +1276,16 @@ async function setSelector(e: Event) {
       <!-- One row per section: its name on the left, its fields in a grid on the right (short fields take one
            column, the others two, texts the whole row) -->
       <div class="form-rows">
-        <div v-for="(sec, i) in sections" :key="sec.title ?? ''" class="form-row" :class="{ acc: accordion, open: accordion && isOpen(sec.title) }">
-          <h4 v-if="!wide || accordion" class="form-section">
-            <button v-if="accordion" type="button" class="sec-toggle" :aria-expanded="isOpen(sec.title)" @click="toggleSection(sec.title)">
+        <div v-for="(sec, i) in sections" :key="sec.title ?? ''" class="form-row">
+          <h4 v-if="!wide || several" class="form-section">
+            <button v-if="foldable(sec.title)" type="button" class="sec-toggle" :aria-expanded="isOpen(sec.title)" @click="toggleSection(sec.title)">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
               <span class="nm">{{ t(sec.title ?? "General") }}</span>
-              <span v-if="!isOpen(sec.title)" class="sum">{{ sectionSummary(sec) }}</span>
+              <span v-if="!isOpen(sec.title)" class="sum">{{ sectionSummary(sec.title) }}</span>
             </button>
             <template v-else>{{ t(sec.title ?? "General") }}</template>
           </h4>
-          <div v-show="!accordion || isOpen(sec.title)" class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
+          <div v-show="isOpen(sec.title)" class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
             <!-- RX frame: pick a frame of another device instead of it -->
             <label v-if="i === 0 && rxSources.length && !readonly" class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.source" />{{ t("Frame of another device") }}</span>
@@ -1432,16 +1351,16 @@ async function setSelector(e: Event) {
         </div>
         <!-- Multiplexing of the frame: the selector among its signals (#149); each switched signal names its
              selector values in its own form -->
-        <div v-if="muxControl" class="form-row" :class="{ acc: accordion, open: accordion && isOpen('Multiplexing') }">
+        <div v-if="muxControl" class="form-row">
           <h4 class="form-section">
-            <button v-if="accordion" type="button" class="sec-toggle" :aria-expanded="isOpen('Multiplexing')" @click="toggleSection('Multiplexing')">
+            <button v-if="foldable('Multiplexing')" type="button" class="sec-toggle" :aria-expanded="isOpen('Multiplexing')" @click="toggleSection('Multiplexing')">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
               <span class="nm">{{ t("Multiplexing") }}</span>
-              <span v-if="!isOpen('Multiplexing')" class="sum">{{ muxSummary }}</span>
+              <span v-if="!isOpen('Multiplexing')" class="sum">{{ sectionSummary("Multiplexing") || t("off") }}</span>
             </button>
             <template v-else>{{ t("Multiplexing") }}</template>
           </h4>
-          <div v-show="!accordion || isOpen('Multiplexing')" class="form-grid">
+          <div v-show="isOpen('Multiplexing')" class="form-grid">
             <label class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.mux" />{{ t("Selector (mux)") }}</span>
               <select :value="muxControl.selector" :disabled="readonly" @change="setSelector">

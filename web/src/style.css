@@ -275,6 +275,7 @@ button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; st
 
 .banner { padding: 8px 8px; border-radius: var(--radius); border: 1px solid; }
 .frame-route { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.frame-route .to { margin-left: 8px; }
 .frame-route .node-link { color: var(--accent); }
 .frame-route .node-link:hover { text-decoration: underline; }
 
@@ -299,7 +300,7 @@ table.list td.mono { white-space: nowrap; }
 .ne-actions .icon { padding: 4px 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
-/* The capsule over the heading: bus, sender (green) and receivers (amber, a menu) */
+/* The capsule beside the heading of a device, a bus or the document: a few facts */
 .cap-wrap { position: relative; width: fit-content; margin-bottom: 8px; }
 .cap { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: var(--text-s); overflow: hidden; }
 .cap-seg { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; cursor: pointer; color: inherit; }
@@ -311,31 +312,16 @@ button.cap-seg:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .cap-seg.plain { cursor: default; }
 .cap-seg .u { color: var(--muted); }
 .cap-seg.tx { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); font-weight: 600; }
-.cap-seg.rx, button.cap-seg.rx { background: color-mix(in srgb, var(--warning) 14%, var(--panel)); font-weight: 600; }
+.cap-seg.rx { background: color-mix(in srgb, var(--warning) 14%, var(--panel)); font-weight: 600; }
 .cap-seg.tx .i, .cap-seg.ok .i { color: var(--ok); }
 .cap-seg.rx .i { color: var(--warning); }
-.cap-seg.tx:hover:not(.plain):not(:disabled) { background: color-mix(in srgb, var(--ok) 24%, var(--panel)); }
-button.cap-seg.rx:hover:not(:disabled) { background: color-mix(in srgb, var(--warning) 24%, var(--panel)); }
-.cap .chev { width: 12px; height: 12px; }
-.cap-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 240px; max-height: 320px; overflow-y: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 4px; }
-.cap-menu h6 { margin: 0; padding: 8px 8px 4px; font-size: var(--text-s); font-weight: 400; color: var(--muted); }
-.cap-menu h6.cap-add { margin-top: 4px; border-top: 1px solid var(--line); }
-.cap-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: var(--radius); }
-.cap-item:hover { background: var(--hover); }
-.cap-item .cap-open { flex: 1; min-height: 32px; padding: 0; border: 0; background: none; }
-.cap-item .cap-open:disabled { opacity: 1; }
-button.cap-item { width: 100%; border: 0; background: none; }
-.cap-item button:focus-visible, button.cap-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.cap-item .icon { border: 0; background: none; padding: 2px 4px; }
-.cap-item.add { cursor: pointer; color: var(--accent); }
-.cap-empty { margin: 4px 8px; }
-
-/* The inspector: the form of the selected node, the sections fold like an accordion */
+/* The inspector: the form of the selected node, its sections are open, only rare empty ones are folded */
 .card.insp { padding: 8px 16px 12px; }
 .insp .form-row { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; border-top: 1px solid var(--line); }
 .insp .form-row:first-child { border-top: 0; }
-.insp .form-section { padding: 0; font-size: var(--text-m); letter-spacing: 0; text-transform: none; color: var(--fg); }
+.insp .form-section { font-size: var(--text-m); letter-spacing: 0; text-transform: none; color: var(--fg); }
+.insp .form-section:not(:has(.sec-toggle)) { padding: 8px 4px; }
+.insp .form-section:has(.sec-toggle) { padding: 0; }
 .sec-toggle { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 8px 4px; text-align: left; border-radius: var(--radius); font-weight: 600; }
 .sec-toggle:hover:not(:disabled) { background: var(--hover); }
 .sec-toggle .i { width: 12px; height: 12px; color: var(--muted); transition: transform 0.12s; }
@@ -345,7 +331,7 @@ button.cap-item { width: 100%; border: 0; background: none; }
 .insp .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px 4px 16px; }
 .insp .form-grid > .field { grid-column: 1 / -1; }
 .insp .form-grid > .field.half, .insp .form-grid > .field.bool { grid-column: span 1; }
-.insp .form-grid.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.insp .form-grid.pair > .field.wide { grid-column: 1 / -1; }
 .insp .req-note { margin: 8px 4px 0; }
 @media (prefers-reduced-motion: reduce) { .sec-toggle .i { transition: none; } }
 
@@ -539,41 +525,41 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .mux-seg .mux-v { font-size: var(--text-s); color: var(--muted); background: var(--hover); border-radius: var(--radius); padding: 0 4px; font-weight: 400; }
 .mux-seg button.on .mux-v { color: var(--fg); background: var(--panel); }
 .bitgrid {
+  /* The lines of the table: thin between the bits, stronger between the bytes and at the ends of a signal */
+  --bit-line: color-mix(in srgb, var(--on-signal) 18%, transparent);
+  --byte-line: color-mix(in srgb, var(--on-signal) 45%, transparent);
   display: grid; grid-template-columns: 52px repeat(8, minmax(34px, 1fr)); gap: 0; position: relative; user-select: none;
+  border: 1px solid var(--line-strong); overflow: hidden;
 }
 /* Byte and bit numbers: a thin ruler, only the signals carry colour */
 .bg-byte, .bg-head.corner {
   grid-column: 1; display: flex; align-items: center; color: var(--muted); font-family: var(--mono); font-size: var(--text-s);
 }
-.bg-byte { padding-left: 8px; }
+.bg-byte { padding-left: 8px; border-top: 1px solid var(--line-strong); }
 .bg-head {
   grid-row: 1; text-align: center; font-size: var(--text-s); line-height: 26px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .bg-head.edge { color: var(--fg); font-weight: 600; }
 .bg-head.corner { font-family: inherit; font-size: var(--text-s); padding-left: 8px; }
-/* Cells are blocks of colour with a 2px gap; a signal's run in a row is one block with rounded ends */
+/* Cells of a table: the lines go through a signal too, so its bits can be counted */
 .bg-cell {
-  position: relative; padding: 2px; background-clip: content-box; border-radius: 0;
+  position: relative; border-top: 1px solid var(--byte-line); border-left: 1px solid var(--bit-line);
   cursor: crosshair; transition: filter 0.08s;
 }
-.bg-cell.empty { background-color: var(--grid-empty); }
-/* The inner cells of a block keep a hair of radius: with none, Chromium snaps their edges to pixels while the rounded
-   end cells are anti-aliased, and at a fractional screen scale the bottom edge of the block gets a step. The cell also
-   runs 1px under its neighbour, so no seam shows between them */
-.bg-cell:not(.empty) { cursor: grab; border-radius: 0; padding-left: 0; padding-right: 0; }
-.bg-cell:not(.empty):not(.run-r):not(.field-bit) { margin-right: -1px; }
-.bg-cell.run-l { padding-left: 2px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.bg-cell.run-r { padding-right: 2px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.bg-cell.empty { --bit-line: var(--line-strong); --byte-line: var(--line-strong); background-color: var(--grid-empty); }
+.bg-cell:not(.empty) { cursor: grab; }
+.bg-cell.run-l { border-left-color: var(--byte-line); }
+.bg-cell.run-r { box-shadow: 1px 0 0 var(--byte-line); }
 .bg-cell:hover { filter: brightness(0.94); }
 /* The selected signal keeps its colour and gets a ring; the other signals are dimmed */
 .bitgrid.has-selection .bg-label:not(.mine),
 .bitgrid.has-selection .bg-field-label:not(.mine) { opacity: 0.55; }
 .bg-cell.selected::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; border: 0 solid var(--accent);
+  content: ""; position: absolute; inset: -1px 0 0 -1px; pointer-events: none; z-index: 2; border: 0 solid var(--accent);
   border-top-width: 2px; border-bottom-width: 2px;
 }
-.bg-cell.selected.run-l::after { border-left-width: 2px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.bg-cell.selected.run-r::after { border-right-width: 2px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.bg-cell.selected.run-l::after { border-left-width: 2px; }
+.bg-cell.selected.run-r::after { border-right-width: 2px; }
 .bg-cell.flag-selected { box-shadow: inset 0 0 0 2px var(--accent); cursor: grab; }
 .bg-cell.synthetic { cursor: pointer; }
 .bg-cell.conflict { background-image: repeating-linear-gradient(45deg, color-mix(in srgb, var(--on-signal-error) 25%, transparent) 0 6px, transparent 6px 12px); }
@@ -588,8 +574,8 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
   /* The outline only along the bar's edges: there is none at the inner joints of the cells of one flag */
   border: 1px solid color-mix(in srgb, var(--sig) 70%, var(--on-signal)); border-left-width: 0; border-right-width: 0;
 }
-.bg-cell.field-bit.pill-l::before { left: 5px; border-left-width: 1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.bg-cell.field-bit.pill-r::before { right: 5px; border-right-width: 1px; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.bg-cell.field-bit.pill-l::before { left: 5px; border-left-width: 1px; }
+.bg-cell.field-bit.pill-r::before { right: 5px; border-right-width: 1px; }
 /* Inside a bar the grid line is not visible: the bar covers the left border of the cell */
 .bg-cell.field-bit:not(.pill-l)::before { left: -1px; }
 .bg-cell.field-bit:not(.pill-r)::before { right: -1px; }
@@ -640,7 +626,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .bit-peek b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .bit-peek .mono { flex: none; }
 
-/* The heading of the layout: the frame's name as a chip, the free bits and the Grid / Ribbon switch on the right */
+/* The heading of the layout: the length, the free bits and the Grid / Ribbon switch on the right */
 .card > h3.layout-head { align-items: center; flex-wrap: wrap; margin-bottom: 12px; min-height: 32px; }
 /* The heading stays on top while a long layout scrolls, with the links to what is below it */
 .card > h3.layout-head.stuck { position: sticky; top: 0; z-index: 4; margin: -12px -16px 2px; padding: 12px 16px 8px; background: var(--panel); border-radius: var(--radius) var(--radius) 0 0; }
@@ -656,7 +642,6 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .card > h3.layout-head > .jumps, .card > h3 > .jumps + .card-actions { margin-left: 0; }
 @container ne (max-width: 560px) { .layout-head .jumps .lb { display: none; } }
 .insp-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; }
-.layout-head .chip { font-family: var(--mono); font-size: var(--text-s); font-weight: 400; padding: 2px 8px; background: var(--hover); border: 1px solid var(--line); border-radius: var(--radius); }
 .layout-head .layout-meta { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-weight: 400; }
 .layout-head .free { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
 .layout-head .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

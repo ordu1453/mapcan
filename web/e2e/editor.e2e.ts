@@ -24,10 +24,11 @@ async function select(page: Page, ...labels: string[]): Promise<void> {
 }
 
 const field = (page: Page, label: string) => page.getByRole("textbox", { name: label });
-// The sections of the inspector fold like an accordion: one is open, the others show a summary
+// The sections of the form are open; a rare one (Multiplexing, Object dictionary) is folded while it is empty
 async function openSection(page: Page, name: string): Promise<void> {
   const toggle = page.locator(".sec-toggle").filter({ hasText: name });
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(page.locator(".insp .form-section").filter({ hasText: name })).toBeVisible();
+  if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 }
 
 test.describe("a map opened by mapcan serve", () => {
@@ -233,14 +234,14 @@ test.describe("a map opened by mapcan serve", () => {
     const labels = page.locator(".bitgrid .bg-label, .bitgrid .bg-field-label");
     await expect(frame).toContainText("0x1A1");
     await expect(objects).toBeVisible();
-    await expect(page.locator(".cap")).toBeVisible();
+    await expect(page.locator(".frame-route")).toBeVisible();
     await expect(page.locator(".layout-head")).toContainText("8 bytes");
 
     await page.locator('.bg-cell[title="bit 8"]').click();
     await expect(page.getByRole("heading", { name: "alarms Object" })).toBeVisible();
     await expect(frame).toHaveCount(0);
     await expect(objects).toHaveCount(0);
-    await expect(page.locator(".cap")).toHaveCount(0);
+    await expect(page.locator(".frame-route")).toHaveCount(0);
     await expect(page.locator(".layout-head")).not.toContainText("8 bytes");
     // Its own flags are there, the other signals are in the layout without their names
     await expect(page.getByRole("heading", { name: /^Bit field flags/ })).toBeVisible();
@@ -338,14 +339,20 @@ test.describe("a map opened by mapcan serve", () => {
     await expect.poll(scroll).toBe(list);
   });
 
-  test("the capsule over the frame names its bus and sender, and its receivers open as a list", async ({ page, editor }) => {
+  test("a frame names its sender beside the heading, and its form is open except for what it does not use", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
-    await expect(page.locator(".cap .cap-seg.tx")).toBeVisible();
-    await page.locator(".cap-seg.rx").click();
-    await expect(page.locator(".cap-menu")).toContainText("Receives this frame");
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".cap-menu")).toHaveCount(0);
+    const route = page.locator(".ne-head .frame-route");
+    await expect(route).toHaveText(/Sender:\s*PMP\s*Pump.*Receivers:\s*none|Sender:\s*PMP.*Receivers:\s*none/);
+    await expect(page.getByRole("textbox", { name: "Identifier" })).toBeVisible();
+    await expect(page.getByLabel("Period, ms")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
+    await expect(page.locator(".sec-toggle")).toHaveCount(1);
+    const mux = page.locator(".sec-toggle").filter({ hasText: "Multiplexing" });
+    await expect(mux).toHaveAttribute("aria-expanded", "false");
+    await expect(mux).toContainText("off");
+    await route.getByRole("button").click();
+    await expect(page.locator(".node-editor h2")).toContainText("Pump");
   });
 
   test("a device shows its exchange as one list under a capsule, with its form as an inspector", async ({ page, editor }) => {

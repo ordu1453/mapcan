@@ -1,7 +1,7 @@
 # Design
 
-**Status: in progress.** The editor uses the tokens below; the top bar and the tree follow this page; the other
-main parts are still those of 0.27.7 and change step by step ([Order of work](#order-of-work)).
+**Status: in progress.** The editor uses the tokens below; the top bar, the tree and the page of a frame follow
+this page; the other parts are still those of 0.27.7 and change step by step ([Order of work](#order-of-work)).
 [Open decisions](#open-decisions) lists what has to be agreed first.
 
 This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
@@ -128,7 +128,7 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 |---|---|
 | Two-line rows | **Back**: one line, the name on the left and the ID on the right, all IDs in one column. A severity icon stands before the ID |
 | Bit rate and counts of devices, frames and signals in each row | **Simplify**: on the page of the node and in the tooltip |
-| Transmits / Receives as separate levels | **Open**, see below |
+| Transmits / Receives as separate levels | **Keep**: the groups fold and show their counts, which helps on devices with dozens of frames |
 | Search that lists signals, keyboard access, severity icons, SVG arrows | **Keep** |
 
 ### Page of a frame
@@ -136,9 +136,9 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 | What | Decision |
 |---|---|
 | Bits as separate rounded blocks | **Back**: a table with visible lines between bits and bytes, also inside a signal |
-| Capsule with bus, sender and receivers | **Simplify**: one line of text with links; receivers are edited in the form |
+| Capsule with bus, sender and receivers | **Simplify**: sender and receivers as one line of text with links; the bus is in the path above, receivers are edited in the form |
 | Frame name repeated in the heading of the layout | **Simplify**: only in the page heading |
-| Form that folds into sections | **Simplify**: sections are open; only rarely used ones start folded |
+| Form that folds into sections | **Simplify**: sections are open; Multiplexing and Object dictionary are folded while they are empty |
 | Number of free bits, value strip of the selected signal, links in long frames | **Keep** |
 | Page of its own for a signal, layout kept in place | **Keep** |
 
@@ -154,7 +154,6 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 
 | Question | Proposal | Why it is open |
 |---|---|---|
-| Transmits / Receives groups in the tree | One flat list: transmitted frames first, then received ones, told apart by the arrow | Groups may help on devices with dozens of frames |
 | Place of the frame's form | Under the layout at every width | Beside the layout it needs no scrolling on a wide screen |
 | Ribbon view of the layout | Remove, unless someone uses it | It may be better for 64-byte CAN FD frames |
 
@@ -171,8 +170,8 @@ Each step is a pull request of its own with screenshots before and after, in bot
 2. **Tokens** (done)**.** New values, then every size, radius and colour outside the tokens replaced. Stylelint rejects
    new ones.
 3. **Top bar** (done)**.**
-4. **Tree** (done, except the open decision on its groups)**.**
-5. **Page of a frame.**
+4. **Tree** (done)**.**
+5. **Page of a frame** (done, except the open decisions)**.**
 6. **The other pages, menus and dialogs.** Reka UI is decided here, by whether it removes code.
 
 ## Checklist for a change to the interface
