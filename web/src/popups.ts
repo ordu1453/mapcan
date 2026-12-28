@@ -10,9 +10,7 @@ const rowsOf = (menu: Element) => [...menu.querySelectorAll<HTMLElement>("button
 /** The control to go back to after what was opened from `el`: a row of a menu is gone by then, its button is not. */
 export function returnTarget(el: Element | null): HTMLElement | null {
   const trigger = triggerOf(el?.closest(MENUS));
-  if (!trigger) return el as HTMLElement | null;
-  // In a narrow window the button itself is in "More"
-  return shown(trigger) ? trigger : document.querySelector<HTMLElement>(".topbar .more > button");
+  return trigger ?? (el as HTMLElement | null);
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -28,6 +26,20 @@ function onKey(e: KeyboardEvent): void {
     return;
   }
   const menu = openMenu();
+  // The menu bar: Left and Right go to the next menu, and open it if one is open
+  const bar = (menu ? triggerOf(menu) : target)?.closest(".menubar");
+  if (bar && (e.key === "ArrowRight" || e.key === "ArrowLeft") && !target.matches("select, input")) {
+    const names = [...bar.querySelectorAll<HTMLElement>(":scope > .menu > button")];
+    const at = names.indexOf((menu ? triggerOf(menu) : target)!);
+    const next = names[(at + (e.key === "ArrowRight" ? 1 : -1) + names.length) % names.length];
+    e.preventDefault();
+    next.focus();
+    if (menu) {
+      next.click();
+      startAt(next);
+    }
+    return;
+  }
   if (!menu) return;
   if (e.key === "Escape") {
     // The menu alone closes: the page or the dialog under it does not take this Esc
@@ -49,15 +61,19 @@ function onKey(e: KeyboardEvent): void {
   rows[next].focus();
 }
 
-/** A menu opened with Enter or Space starts at its first row; a click with the mouse leaves the focus where it is. */
-function onClick(e: MouseEvent): void {
-  if (e.detail !== 0 || !e.isTrusted) return;
-  const button = (e.target as HTMLElement).closest<HTMLElement>("button");
-  // After the button's own handler and the update of the page
+/** The focus on the first row of the menu of `button`: after the button's own handler and the update of the page. */
+function startAt(button: HTMLElement | null): void {
   window.setTimeout(() => {
     const menu = openMenu();
     if (menu && button && triggerOf(menu) === button) rowsOf(menu)[0]?.focus();
   });
+}
+
+/** A menu opened with Enter or Space starts at its first row; a click with the mouse leaves the focus where it is. */
+function onClick(e: MouseEvent): void {
+  if (e.detail !== 0 || !e.isTrusted) return;
+  const button = (e.target as HTMLElement).closest<HTMLElement>("button");
+  startAt(button);
 }
 
 export function installPopupKeys(): void {

@@ -1,7 +1,6 @@
 # Design
 
-**Status: in use.** The editor follows this page ([Order of work](#order-of-work)). [Open decisions](#open-decisions)
-lists what is still to be agreed.
+**Status: in use.** The editor follows this page.
 
 This page says how the web editor ([web/](web)) looks and behaves, so that a change to the interface can be
 checked against a rule and not against taste. How the code is organized is in [ARCHITECTURE.md](ARCHITECTURE.md);
@@ -16,14 +15,17 @@ has more controls around the bit layout. There was no written rule to weigh one 
 ## Principles
 
 1. **The bit layout comes first.** On the page of a frame nothing competes with it for attention or space.
-2. **Main actions have words.** File, Git, Export and Save are labelled buttons. An icon alone is for actions that
-   are repeated and widely known (undo, redo, close, delete), always with a tooltip and an accessible name.
-3. **One place for one thing.** An action has one main place, and a value is shown once on a page.
+2. **Main actions have words.** The menus and Save are words. An icon alone is for actions that are repeated and widely
+   known (undo, redo, close, delete), always with a tooltip and an accessible name.
+3. **One place for one thing.** A value is shown once on a page, and properties are always on the right. The menu bar
+   lists every action of the program; only the ones used all the time also have a button.
 4. **Dense, not crowded.** Engineers compare many rows. Space is saved with small rows and plain tables, not by
    hiding data behind menus.
 5. **Decoration has to mean something.** Colour marks a signal, a direction or a severity. Pills, capsules, shadows
    and tinted blocks that carry no meaning are removed.
-6. **A familiar place stays put.** Moving a main control needs a reason from use, written in the pull request.
+6. **Nothing moves under the pointer.** Pointing at something may mark it or show a tip beside it, but never adds a
+   line to the page or changes a panel. A page has one vertical scrollbar.
+7. **A familiar place stays put.** Moving a main control needs a reason from use, written in the pull request.
 
 ## Foundation: Carbon
 
@@ -50,12 +52,14 @@ dark one Gray 100. `npm run lint` in `web/` rejects colours, text sizes, radii a
 | Variable | Use | Carbon token | Light | Dark |
 |---|---|---|---|---|
 | `--bg` | page | `background` | `#f4f4f4` | `#161616` |
-| `--panel` | cards, bars, fields | `layer-01` | `#ffffff` | `#262626` |
+| `--panel` | cards, bars, menus | `layer-01` | `#ffffff` | `#262626` |
+| `--field` | fields to type into | `field-02` | `#f4f4f4` | `#393939` |
 | `--hover` | row under the pointer | `layer-hover-01` | `#e8e8e8` | `#333333` |
 | `--fg` | text | `text-primary` | `#161616` | `#f4f4f4` |
 | `--muted` | labels, secondary text | `text-secondary` | `#525252` | `#c6c6c6` |
+| `--placeholder` | hints inside empty fields | `text-helper` | `#6f6f6f` | `#a8a8a8` |
 | `--line` | dividers | `border-subtle` | `#e0e0e0` | `#393939` |
-| `--line-strong` | edges of fields and buttons | `border-strong-01` | `#8d8d8d` | `#6f6f6f` |
+| `--line-strong` | bottom edge of fields | `border-strong-01` | `#8d8d8d` | `#6f6f6f` |
 | `--accent` | main action, links, selection edge | `link-primary` | `#0f62fe` | `#78a9ff` |
 | `--accent-hover` | main action under the pointer | `link-primary-hover` | `#0043ce` | `#a6c8ff` |
 | `--accent-fg` | text on the accent | white / Gray 100 | `#ffffff` | `#161616` |
@@ -82,8 +86,27 @@ dark one Gray 100. `npm run lint` in `web/` rejects colours, text sizes, radii a
 | Height of a tree row | 24 px |
 | Height of buttons, fields, menu rows | 32 px |
 | Height of controls inside tables, groups of buttons and card headings | 24 px |
-| Corner radius | 0 inside the bit layout and tables, 4 px for everything else; round only for avatars and dots |
+| Corner radius | 0, as in Carbon; round only for avatars and dots |
 | Shadow | menus, dialogs and tooltips only |
+
+### Controls
+
+One look for each role, on every page, in menus and in dialogs. Two roles never look alike, and one role never has two
+looks side by side.
+
+| Role | Look | Carbon |
+|---|---|---|
+| Action ("+ Frame", Cancel, Upload…) | a word in the accent colour, no frame; a ground under the pointer | ghost button |
+| Main action of a page or a dialog (Save, Apply, Open) | filled with the accent, at most one | primary button |
+| Action as an icon | the icon in grey, no frame | ghost icon button |
+| Tabs, two views of one thing, values of a selector | words in a row, the current one underlined | line tabs |
+| Several of a few (receivers) | words on a ground, the chosen ones with a tick | selectable tag |
+| Field, list to choose from | a grey ground and a bottom edge | text input |
+| Field in a table | plain text; the ground appears under the pointer and with the focus | |
+| Menu of the top bar | a word; a ground while it is open | header menu |
+
+So a frame around a word is never used: only what is typed into has a ground and an edge of its own. The class `switch`
+in [style.css](web/src/style.css) is the one for tabs and views.
 
 ### Type
 
@@ -109,17 +132,22 @@ fewer elements.
 
 ### Top bar
 
-| What | Decision |
-|---|---|
-| File menu behind the logo | **Back**: a labelled "File" button. The logo is not a menu |
-| Git as an icon in the central pill | **Back**: a labelled "Git" button with its counters |
-| Export and Save without words in a narrower window | **Back**: words down to a window of 1000 px, the More menu below that |
-| Central pill | **Simplify**: the file name, its state and refresh as plain text beside File |
-| Second menu on Save | **Simplify**: Save is one button; Save as and Close stay in File |
-| "Not saved" in words, SVG icons, More menu, update chip | **Keep** |
+No standard is binding for the top of a window, but programs with documents have agreed on one since IBM's Common User
+Access (1987), and Windows, macOS and CAD programs still follow it: a menu bar in the order File, Edit, View, the
+program's own menus, Help; the name of the document in the middle; the tree of the project on the left, the work in the
+middle, the properties of the selection on the right, messages at the bottom. The editor follows it too.
 
-Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo, Git, Export, Save, update, profile.
-"Not saved" keeps its place while the map is saved, so an edit moves nothing.
+| Place | What is there |
+|---|---|
+| Left | the logo and the menus File, Edit, View, Git, Export, Help |
+| Middle | the name of the file, "Not saved", "view only" or "offline" |
+| Right | Editor / YAML, undo, redo, a newer version, Save, the profile |
+
+- Every action is in a menu, so nothing is lost when a narrow window hides the buttons on the right. There is no "More"
+  menu.
+- With a menu open, the pointer and the Left and Right keys go to the next one.
+- "Not saved" keeps its place while the map is saved, so an edit moves nothing.
+- Git shows its state (branch, uncommitted changes, commits to push and pull) beside its name.
 
 ### Tree
 
@@ -135,10 +163,13 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 | What | Decision |
 |---|---|
 | Bits as separate rounded blocks | **Back**: a table with visible lines between bits and bytes, also inside a signal |
+| Properties beside the layout, with a scrollbar of their own | **Simplify**: beside the layout, one scrollbar for the page. The shorter column stays in view while the longer one scrolls |
+| Strip under the layout with the values under the pointer | **Simplify**: a tip beside the pointer at rest. The place of a selected signal is beside its heading |
+| Layout and list of signals | Pointing at a signal in one marks it in the other |
 | Capsule with bus, sender and receivers | **Simplify**: sender and receivers as one line of text with links; the bus is in the path above, receivers are edited in the form |
 | Frame name repeated in the heading of the layout | **Simplify**: only in the page heading |
 | Form that folds into sections | **Simplify**: sections are open; Multiplexing and Object dictionary are folded while they are empty |
-| Number of free bits, value strip of the selected signal, links in long frames | **Keep** |
+| Number of free bits, Grid and Ribbon, links in long frames | **Keep** |
 | Page of its own for a signal, layout kept in place | **Keep** |
 
 ### Validation panel
@@ -151,7 +182,9 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 |---|---|
 | Capsules beside the headings of the document, the history, a bus and a device | **Simplify**: removed, the page itself shows these values. A bus keeps its protocol and bit rate as text |
 | Tabs of the document, a bus and a device | **Simplify**: words on a line with the open one underlined, as on the start screen |
-| Editor / YAML, Grid / Ribbon, Enumeration / Bit mask | **Keep** as a switch: two views or values of one thing, not pages |
+| Properties of the document, a bus and a device | On the right, as on a frame; under the tables when the page is narrower than 900 px |
+| Columns of ticks in the object dictionary and in structures | Headed with words ("In map", "Locked"), not icons |
+| Editor / YAML, Grid / Ribbon, Enumeration / Bit mask | Underlined, as tabs |
 | Menu "…" beside the tabs | **Keep**, only where it has an action |
 
 ### Menus and dialogs
@@ -163,14 +196,9 @@ Order: logo, File, file name, refresh and state, Editor / YAML; then undo, redo,
 
 ## Open decisions
 
-| Question | Proposal | Why it is open |
-|---|---|---|
-| Place of the frame's form | Under the layout at every width | Beside the layout it needs no scrolling on a wide screen |
-| Ribbon view of the layout | Remove, unless someone uses it | It may be better for 64-byte CAN FD frames |
-
-They are best settled by a test: three to five engineers do the same tasks in 0.26.1 and 0.27.7 (add a
-signal, move it, change a receiver, find a frame by its ID, export a DBC). Note the time, the wrong clicks and the
-questions.
+None. The form of a frame stays beside the layout, and Ribbon stays. Both can be checked by a test: three to five
+engineers do the same tasks in 0.26.1 and in the new version (add a signal, move it, change a receiver, find a frame by
+its ID, export a DBC). Note the time, the wrong clicks and the questions.
 
 ## Order of work
 
@@ -182,12 +210,13 @@ Each step is a pull request of its own with screenshots before and after, in bot
    new ones.
 3. **Top bar** (done)**.**
 4. **Tree** (done)**.**
-5. **Page of a frame** (done, except the open decisions)**.**
+5. **Page of a frame** (done)**.**
 6. **The other pages, menus and dialogs** (done)**.**
+7. **One look for every control, a standard menu bar, properties on the right and one scrollbar** (done)**.**
 
 ## Checklist for a change to the interface
 
-- Only tokens: no new colours, sizes or radii.
+- Only tokens: no new colours, sizes or radii. A control has the look of its role ([Controls](#controls)).
 - Works with the keyboard, and the focus is visible.
 - Checked in both themes and at 1000, 1280 and 1920 px.
 - A main action is not hidden, moved or left without its label.

@@ -65,7 +65,7 @@ async function add() {
                 @click="emit('select', n)">{{ title(n) }}</button>
       </nav>
       <button v-if="!readonly" class="tab-add" :class="{ active: adding }" :aria-expanded="adding" @click="adding = !adding">
-        <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ t("Structure") }}
+        + {{ t("Structure") }}
       </button>
       <span class="spacer" />
       <div v-if="!readonly && active" class="menu">

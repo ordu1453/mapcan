@@ -8,6 +8,7 @@ import type { Diagnostic, Path } from "../types";
 import { t } from "../i18n";
 import { lang as docLang, store } from "../store";
 import HelpTip from "./HelpTip.vue";
+import Icon from "./Icon.vue";
 
 const props = defineProps<{
   def: FieldDef;
@@ -170,8 +171,8 @@ watch(() => store.focusPath, async (fp) => {
 <template>
   <!-- Toggles are not inside a label: a click on the label would press the first button -->
   <component :is="def.type === 'devices' ? 'div' : 'label'" ref="root" class="field" :class="[{ wide: def.wide, half: def.half, bool: def.type === 'bool', flash }, level]">
-    <span class="field-label"><HelpTip v-if="def.help" :text="def.help" />{{ t(def.label) }}<span
-      v-if="required" class="req" :title="t('Required field')">*</span></span>
+    <span class="field-label">{{ t(def.label) }}<span
+      v-if="required" class="req" :title="t('Required field')">*</span> <HelpTip v-if="def.help" :text="def.help" /></span>
 
     <select v-if="def.type === 'select'" :value="value ?? ''" :disabled="readonly" @change="onSelect">
       <option v-for="[v, l, off] in options" :key="v" :value="v" :disabled="!!off && v !== String(value ?? '')">{{ l }}</option>
@@ -182,8 +183,8 @@ watch(() => store.focusPath, async (fp) => {
 
     <span v-else-if="def.type === 'devices'" class="chips">
       <button v-for="[v, l, known] in chips" :key="v" type="button" class="dev-chip"
-              :class="{ on: chosen.includes(v), unknown: !known }" :disabled="readonly"
-              :title="known ? undefined : t('Device is not defined on the bus')" @click="toggle(v)">{{ l }}</button>
+              :class="{ on: chosen.includes(v), unknown: !known }" :aria-pressed="chosen.includes(v)" :disabled="readonly"
+              :title="known ? undefined : t('Device is not defined on the bus')" @click="toggle(v)"><Icon v-if="chosen.includes(v)" name="check" />{{ l }}</button>
       <span v-if="!chips.length" class="field-hint">{{ t("There are no other devices on the bus") }}</span>
     </span>
 
@@ -198,7 +199,7 @@ watch(() => store.focusPath, async (fp) => {
       <input v-model="draft" :readonly="readonly" :placeholder="placeholder"
              @change="commit" @input="onType" @blur="onBlur" @keydown.esc="onEsc" />
       <button v-if="!readonly" type="button" class="suggest-toggle" :title="t('Pick from the list')"
-              @mousedown.prevent @click.prevent="toggleList">▾</button>
+              @mousedown.prevent @click.prevent="toggleList"><Icon name="chev" /></button>
       <span v-if="listOpen && shown.length" class="suggest-list" @mousedown.prevent>
         <button v-for="[v, other] in shown" :key="v" type="button" :class="{ current: v === draft }"
                 :title="v === other ? undefined : other" @click.prevent="pick(v)">{{ v }}</button>

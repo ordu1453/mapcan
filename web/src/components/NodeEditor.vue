@@ -571,14 +571,19 @@ const scroller = () => root.value?.closest<HTMLElement>(".content") ?? null;
 // A node selected in the bit map leaves it where it is on the screen: the next press drags what this click has selected.
 // The header and the page of a signal may be shorter than those of the frame; the difference is held as empty space.
 const held = ref({ top: 0, height: 0 });
-const release = () => { held.value = { top: 0, height: 0 }; };
+/** Where the column with the bit map stays while the longer form beside it scrolls; null: its usual place. */
+const pinned = ref<number | null>(null);
+const release = () => { held.value = { top: 0, height: 0 }; pinned.value = null; look(); };
 const gridTop = () => root.value?.querySelector(".bitgrid-wrap")?.getBoundingClientRect().top ?? 0;
 async function keepLayout(change: () => unknown) {
   const y = gridTop();
   await change();
+  // Out of the way of the scrolling below: the column is put back where the click left it
+  pinned.value = -99999;
+  look();
   await nextTick();
   const el = scroller();
-  if (!el || !objectPage.value) return;
+  if (!el || !objectPage.value) { pinned.value = null; look(); return; }
   const down = gridTop() - y;
   if (down > 0) {
     held.value = { ...held.value, height: el.scrollTop + down + el.clientHeight };
@@ -586,9 +591,15 @@ async function keepLayout(change: () => unknown) {
   }
   el.scrollTop += down;
   const up = y - gridTop();
-  if (up > 0) held.value = { ...held.value, top: held.value.top + up };
+  if (up > 0) {
+    held.value = { ...held.value, top: held.value.top + up };
+    await nextTick();
+  }
+  pinned.value = mainCol.value ? mainCol.value.getBoundingClientRect().top - el.getBoundingClientRect().top : null;
+  look();
 }
 watch(() => !!objectPage.value, (on) => { if (!on) release(); });
+watch(() => pathKey(path.value), () => { pinned.value = null; }, { flush: "sync" });
 onMounted(() => window.addEventListener("resize", release));
 onBeforeUnmount(() => window.removeEventListener("resize", release));
 // The bit map of a long frame takes several screens: links lead from it to what is below it (the form in a narrow window,
@@ -600,6 +611,7 @@ const propsCard = ref<HTMLElement | null>(null);
 const away = ref({ propsBelow: false, props: false, list: false, layout: false, back: false, over: false });
 function look() {
   const el = scroller();
+  if (el) measure(el);
   const card = layoutCard.value;
   if (!el || !card || !workspace.value) return;
   const view = el.getBoundingClientRect();
@@ -614,6 +626,19 @@ function look() {
     over: layout.top < view.top };
   if (JSON.stringify(next) !== JSON.stringify(away.value)) away.value = next;
 }
+// The page has one scrollbar. Of its two columns the shorter one stays in view while the longer one scrolls; one that is
+// taller than the window stops when its end is reached
+const mainCol = ref<HTMLElement | null>(null);
+const sideCol = ref<HTMLElement | null>(null);
+const stick = ref({ main: 0, side: 0 });
+function measure(el: HTMLElement) {
+  const head = root.value?.querySelector<HTMLElement>(".ne-top.tabbed");
+  const top = head && getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0;
+  const of = (col: HTMLElement | null) => (col ? Math.min(top, el.clientHeight - col.offsetHeight - 12) : 0);
+  const main = of(mainCol.value);
+  const next = { main: pinned.value === null ? main : Math.min(main, pinned.value), side: of(sideCol.value) };
+  if (next.main !== stick.value.main || next.side !== stick.value.side) stick.value = next;
+}
 let sizes: ResizeObserver | null = null;
 onMounted(() => {
   scroller()?.addEventListener("scroll", look, { passive: true });
@@ -622,7 +647,15 @@ onMounted(() => {
   sizes.observe(root.value!);
 });
 onBeforeUnmount(() => { scroller()?.removeEventListener("scroll", look); sizes?.disconnect(); });
+watch([mainCol, sideCol], (now, before) => {
+  for (const x of before) if (x) sizes?.unobserve(x);
+  for (const x of now) if (x) sizes?.observe(x);
+});
 watch([() => pathKey(path.value), layoutView, propsCard, listCard], () => nextTick(look));
+/** The signal under the pointer in the bit map and its row in the list: pointing at one marks the other. */
+const hoverName = ref<string | null>(null);
+const rowName = ref<string | null>(null);
+watch(() => pathKey(path.value), () => { hoverName.value = null; rowName.value = null; });
 
 /** Go to a section of the page: to its start, with the focus on its title. */
 function jump(card: HTMLElement | null) {
@@ -761,6 +794,20 @@ const deviceStats = computed(() => {
   }));
 });
 /** Beside the heading of a bus: what it is, since the form with these fields may be below the window. */
+/** A signal or a flag: its place in the frame, beside the heading. */
+const placeFacts = computed(() => {
+  const s = rsignal.value;
+  if (!objectPage.value || !s) return "";
+  const flag = kind.value === "flag" ? s.flags[Number(path.value[path.value.length - 1])] : null;
+  const at = (flag ?? s).occupied;
+  if (!at.length) return "";
+  const [lo, hi] = [Math.min(...at), Math.max(...at)];
+  const [first, last] = [Math.floor(lo / 8), Math.floor(hi / 8)];
+  const where = { bytes: rangeLabel(first, last), bits: rangeLabel(lo, hi) };
+  const place = lo === hi ? t("byte {bytes}, bit {bits}", where) : first === last ? t("byte {bytes}, bits {bits}", where)
+    : t("bytes {bytes}, bits {bits}", where);
+  return flag || at.length <= 8 ? place : `${place}, ${s.byte_order === "big_endian" ? t("big-endian") : t("little-endian")}`;
+});
 const busFacts = computed(() => {
   if (kind.value !== "bus") return "";
   const def = (FORMS.bus ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "protocol");
@@ -864,7 +911,7 @@ async function setSelector(e: Event) {
 </script>
 
 <template>
-  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: workspace, stack: hub || docOverview }"
+  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: wide, hub: hub || docOverview }"
        :style="{ minHeight: held.height ? held.height + 'px' : undefined }">
     <div class="ne-top" :class="{ tabbed: !!structureOwner || kind === 'document' }"
          :style="{ paddingBottom: held.top ? held.top + 'px' : undefined }">
@@ -899,7 +946,7 @@ async function setSelector(e: Event) {
                 : node?.name" />
           </template>
           <span v-if="kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
-          <span v-if="objectPage" class="tag">{{ objectPage.label }}</span>
+          <span v-if="objectPage" class="kind">{{ objectPage.label }}</span>
         </h2>
         <!-- A frame: who sends it and who receives it; the receivers are edited in the form -->
         <p v-if="route && kind === 'frame'" class="frame-route">
@@ -913,7 +960,7 @@ async function setSelector(e: Event) {
           </span>
           <span v-if="!route.receivers.length" class="muted">{{ t("none") }}</span>
         </p>
-        <p v-else-if="busFacts" class="muted facts">{{ busFacts }}</p>
+        <p v-else-if="busFacts || placeFacts" class="muted facts">{{ busFacts || placeFacts }}</p>
         </div>
       </div>
       <div class="ne-actions">
@@ -967,8 +1014,8 @@ async function setSelector(e: Event) {
            { device: viaLabel }) }}
     </div>
 
-    <div :class="wide ? 'ne-split' : 'ne-plain'">
-    <div :class="wide ? 'ne-main' : 'ne-plain'">
+    <div :class="wide ? 'ne-split' : 'ne-plain'" :style="{ '--stick-main': stick.main + 'px', '--stick-side': stick.side + 'px' }">
+    <div ref="mainCol" :class="wide ? 'ne-main' : 'ne-plain'">
     <!-- Bit map for a frame, a signal, a flag -->
     <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" ref="layoutCard" class="card">
       <h3 class="layout-head" :class="{ stuck: workspace, over: away.over }" tabindex="-1">
@@ -988,13 +1035,12 @@ async function setSelector(e: Event) {
         </span>
         <span v-if="!isSdoFrame" class="layout-meta">
           <span v-if="!objectPage" class="free">
-            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.2V11M8 5v.01" /></svg>
             {{ t("{n} bits free", { n: freeBits }) }}
           </span>
-          <span class="view-switch" role="group" :aria-label="t('View')">
-            <button type="button" :class="{ on: layoutView === 'grid' }" :aria-pressed="layoutView === 'grid'"
+          <span class="switch view-switch" role="group" :aria-label="t('View')">
+            <button type="button" :aria-pressed="layoutView === 'grid'"
                     @click="setLayoutView('grid')">{{ t("Grid") }}</button>
-            <button type="button" :class="{ on: layoutView === 'ribbon' }" :aria-pressed="layoutView === 'ribbon'"
+            <button type="button" :aria-pressed="layoutView === 'ribbon'"
                     @click="setLayoutView('ribbon')">{{ t("Ribbon") }}</button>
           </span>
         </span>
@@ -1002,6 +1048,7 @@ async function setSelector(e: Event) {
       <SdoFrame v-if="isSdoFrame" :direction="frameData.canopen" :frame="rframe" :palette="store.state.palette" />
       <BitGrid v-else :frame="rframe" :view="layoutView" :selected="path" :palette="store.state.palette" :readonly="readonly" :objects="canopen"
                v-model:mux-value="muxValue" :synthetic="synthName" @synthetic="synthName = $event"
+               :marked="rowName" @hover="hoverName = $event"
                @select="selectLayoutNode" @create="onCreate" @layout="onLayout" @flag="onFlag" />
     </section>
 
@@ -1044,7 +1091,8 @@ async function setSelector(e: Event) {
         <thead><tr><th><span class="sr-only">{{ t("Color") }}</span></th><th>{{ canopen ? t("Object") : t("Signal") }}</th><th v-if="canopen">{{ t("Index") }}</th>
           <th>{{ t("Bits") }}</th><th>{{ t("Type") }}</th><th>{{ t("Description") }}</th></tr></thead>
         <tbody>
-          <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable"
+          <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable" :class="{ marked: hoverName === r.s.name }"
+              @mouseenter="rowName = r.s.name" @mouseleave="rowName = null"
               @click="r.s.synthetic ? (synthName = r.s.name) : openFromList(r.s.path, $event)">
             <td><span class="swatch" :style="{ background: store.state.palette[i % store.state.palette.length] }" /></td>
             <td><button type="button" class="node-link" :data-open="r.s.synthetic ? undefined : pathKey(r.s.path)"><SepText :text="r.label" /></button><span v-if="r.label !== r.s.name" class="ident">{{ r.s.name }}</span><span
@@ -1112,7 +1160,7 @@ async function setSelector(e: Event) {
           <tr v-for="f in exchangeTx" :key="'t' + f.name" class="clickable" @click="openNode(f.path, $event)">
             <td class="mono">{{ f.id }}</td><td><button type="button" class="node-link" :data-open="pathKey(f.path)"><SepText :text="f.label" /></button><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td>
-            <td><template v-if="f.peers.length"><span class="muted">{{ t("to") }}</span> {{ f.peers.join(", ") }}</template><span v-else class="muted">—</span></td>
+            <td><template v-if="f.peers.length">{{ f.peers.join(", ") }}</template><span v-else class="muted">—</span></td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>
             <td v-if="!readonly" class="act"><button v-if="!f.foreign && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
                                                   @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></td>
@@ -1124,7 +1172,7 @@ async function setSelector(e: Event) {
           <tr v-for="f in exchangeRx" :key="'r' + f.name" class="clickable" @click="openNode(f.path, $event)">
             <td class="mono">{{ f.id }}</td><td><button type="button" class="node-link" :data-open="pathKey(f.path)"><SepText :text="f.label" /></button><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td>
-            <td><span class="muted">{{ t("from") }}</span> {{ f.peer }}</td>
+            <td>{{ f.peer }}</td>
             <td>{{ resolvedFrames.get(pathKey(f.path))?.signals.length ?? 0 }}</td><td>{{ f.desc }}</td>
             <td v-if="!readonly" class="act">
               <button v-if="f.foreign" class="icon danger" :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
@@ -1211,7 +1259,7 @@ async function setSelector(e: Event) {
       <p v-else class="muted">{{ t("No entries yet.") }}</p>
     </section>
     </div>
-    <div :class="wide ? 'ne-side' : 'ne-plain'">
+    <div ref="sideCol" :class="wide ? 'ne-side' : 'ne-plain'">
     <!-- An SDO frame has no properties: anyone may send requests, its layout is the standard one -->
     <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" ref="propsCard" class="card" :class="{ insp: wide }">
       <div v-if="wide" class="insp-title" tabindex="-1">{{ t("Properties") }}
@@ -1237,7 +1285,7 @@ async function setSelector(e: Event) {
           <div v-show="isOpen(sec.title)" class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
             <!-- RX frame: pick a frame of another device instead of it -->
             <label v-if="i === 0 && rxSources.length && !readonly" class="field">
-              <span class="field-label"><HelpTip :text="UI_HELP.source" />{{ t("Frame of another device") }}</span>
+              <span class="field-label">{{ t("Frame of another device") }} <HelpTip :text="UI_HELP.source" /></span>
               <select value="" @change="setSource">
                 <option value="">{{ t("none — the frame is described here") }}</option>
                 <option v-for="o in rxSources" :key="o.key" :value="o.key">{{ o.label }}</option>
@@ -1248,30 +1296,23 @@ async function setSelector(e: Event) {
             <!-- position of the signal -->
             <template v-if="sec.custom === 'position' && rsignal">
               <label class="field half" :class="worstLevel([...wholeDiags, ...startDiags])">
-                <span class="field-label"><HelpTip :text="describe('signal', 'start_bit') ?? ''" />{{ t("Start bit (LSB)") }}</span>
+                <span class="field-label">{{ t("Start bit (LSB)") }} <HelpTip :text="describe('signal', 'start_bit') ?? ''" /></span>
                 <input class="mono" :value="rsignal.start_bit" :readonly="readonly || rsignal.synthetic" @change="setLayout('start_bit', $event)" />
                 <span v-if="inputErrors.start_bit" class="field-msg error">{{ inputErrors.start_bit }}</span>
                 <span v-for="d in startDiags" :key="d.code + d.message" class="field-msg" :class="d.level">{{ d.message }}</span>
               </label>
               <label class="field half" :class="worstLevel([...wholeDiags, ...lengthDiags])">
-                <span class="field-label"><HelpTip :text="describe('signal', 'bit_length') ?? ''" />{{ t("Length, bits") }}</span>
+                <span class="field-label">{{ t("Length, bits") }} <HelpTip :text="describe('signal', 'bit_length') ?? ''" /></span>
                 <input class="mono" :value="rsignal.bit_length" :readonly="readonly || rsignal.synthetic" @change="setLayout('bit_length', $event)" />
                 <span v-if="inputErrors.bit_length" class="field-msg error">{{ inputErrors.bit_length }}</span>
                 <span v-for="d in [...wholeDiags, ...lengthDiags]" :key="d.code + d.message" class="field-msg" :class="d.level">{{ d.message }}</span>
               </label>
-              <div class="field position-hint">
-                <span class="field-hint">
-                  {{ t("bytes {bytes}, bits {bits}", {
-                    bytes: rangeLabel(Math.floor(Math.min(...rsignal.occupied) / 8), Math.floor(Math.max(...rsignal.occupied) / 8)),
-                    bits: rangeLabel(Math.min(...rsignal.occupied), Math.max(...rsignal.occupied)) }) }}
-                </span>
-              </div>
             </template>
 
             <!-- transmission mode of the frame -->
             <template v-if="sec.custom === 'transmission'">
               <label class="field" :class="txCyclic ? '' : worstLevel(txDiags)">
-                <span class="field-label"><HelpTip :text="UI_HELP.mode" />{{ t("Transmission") }}</span>
+                <span class="field-label">{{ t("Transmission") }} <HelpTip :text="UI_HELP.mode" /></span>
                 <select :value="txMode" :disabled="readonly" @change="setMode">
                   <option value="">{{ t("not set") }}</option>
                   <option value="cyclic">{{ t("cyclic") }}</option>
@@ -1284,7 +1325,7 @@ async function setSelector(e: Event) {
                 </template>
               </label>
               <label v-if="txCyclic" class="field half" :class="worstLevel(txDiags)">
-                <span class="field-label"><HelpTip :text="describe('frame', 'cycle_ms') ?? ''" />{{ t("Period, ms") }}</span>
+                <span class="field-label">{{ t("Period, ms") }} <HelpTip :text="describe('frame', 'cycle_ms') ?? ''" /></span>
                 <input class="mono" :value="txCycle ?? ''" :readonly="readonly" @change="setCycle" />
                 <span v-if="inputErrors.cycle_ms" class="field-msg error">{{ inputErrors.cycle_ms }}</span>
                 <span v-for="d in txDiags" :key="d.code + d.message" class="field-msg" :class="d.level">{{ d.message }}</span>
@@ -1311,7 +1352,7 @@ async function setSelector(e: Event) {
           </h4>
           <div v-show="isOpen('Multiplexing')" class="form-grid">
             <label class="field">
-              <span class="field-label"><HelpTip :text="UI_HELP.mux" />{{ t("Selector (mux)") }}</span>
+              <span class="field-label">{{ t("Selector (mux)") }} <HelpTip :text="UI_HELP.mux" /></span>
               <select :value="muxControl.selector" :disabled="readonly" @change="setSelector">
                 <option value="">{{ t("off — no multiplexing") }}</option>
                 <option v-for="o in muxControl.options" :key="o.key" :value="o.key">{{ o.label }}</option>

@@ -8,12 +8,14 @@
   --text-xl: 20px;
   --font: "Segoe UI", system-ui, -apple-system, sans-serif;
   --mono: "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace;
-  --radius: 4px;
+  --radius: 0;
 
   --bg: #f4f4f4;
   --panel: #ffffff;
+  --field: #f4f4f4;
   --fg: #161616;
   --muted: #525252;
+  --placeholder: #6f6f6f;
   --line: #e0e0e0;
   --line-strong: #8d8d8d;
   --hover: #e8e8e8;
@@ -49,7 +51,7 @@
 
 /* The dark theme, twice: chosen in the profile menu, and by the system's setting. Keep the two alike */
 :root[data-theme="dark"] {
-  --bg: #161616; --panel: #262626; --fg: #f4f4f4; --muted: #c6c6c6; --line: #393939; --line-strong: #6f6f6f;
+  --bg: #161616; --panel: #262626; --field: #393939; --placeholder: #a8a8a8; --fg: #f4f4f4; --muted: #c6c6c6; --line: #393939; --line-strong: #6f6f6f;
   --hover: #333333; --accent: #78a9ff; --accent-hover: #a6c8ff; --accent-fg: #161616; --accent-soft: #001d6c;
   --error: #ff8389; --error-soft: #2d0709; --warning: #f1c21b; --warning-soft: #1c1500;
   --info: #78a9ff; --info-soft: #001141; --ok: #42be65; --grid-empty: #393939; --shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
@@ -59,7 +61,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #161616; --panel: #262626; --fg: #f4f4f4; --muted: #c6c6c6; --line: #393939; --line-strong: #6f6f6f;
+    --bg: #161616; --panel: #262626; --field: #393939; --placeholder: #a8a8a8; --fg: #f4f4f4; --muted: #c6c6c6; --line: #393939; --line-strong: #6f6f6f;
     --hover: #333333; --accent: #78a9ff; --accent-hover: #a6c8ff; --accent-fg: #161616; --accent-soft: #001d6c;
     --error: #ff8389; --error-soft: #2d0709; --warning: #f1c21b; --warning-soft: #1c1500;
     --info: #78a9ff; --info-soft: #001141; --ok: #42be65; --grid-empty: #393939; --shadow: 0 2px 6px rgba(0, 0, 0, 0.8);

@@ -37,7 +37,7 @@ onBeforeUnmount(() => {
   <span ref="root" class="help-tip" :class="{ open, flip }" role="button" tabindex="0" :aria-label="t('Help')"
         :aria-expanded="open" @mouseenter="place" @mousedown.prevent @click.prevent.stop="place(); open = !open"
         @keydown.enter.prevent.stop="place(); open = !open">
-    ?
+    <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" /><path d="M8 7.2V11M8 5v.01" /></svg>
     <span class="help-pop" role="tooltip">{{ t(text) }}</span>
   </span>
 </template>

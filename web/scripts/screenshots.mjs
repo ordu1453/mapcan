@@ -160,7 +160,7 @@ async function demoShot(browser, theme) {
       at = [x, y];
     };
     const bit = async (n) => {
-      const b = await page.locator(`.bg-cell[title="bit ${n}"]`).boundingBox();
+      const b = await page.locator(`.bg-cell[data-bit="${n}"]`).boundingBox();
       return [b.x + b.width / 2, b.y + b.height / 2];
     };
     const drag = async (from, to) => {

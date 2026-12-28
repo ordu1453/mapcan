@@ -145,7 +145,6 @@ for (const theme of ["light", "dark"] as const) {
         await expect(page.locator(".structure-values").first()).toBeVisible();
         await shot(page, theme, "states");
         await page.locator(".avatar-btn").click();
-        await page.locator(".user-menu .dd-head").click();
         await expect(page.getByRole("dialog", { name: "Author profile" })).toBeVisible();
         await shot(page, theme, "dialog-profile");
       });
