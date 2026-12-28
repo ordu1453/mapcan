@@ -1,0 +1,20 @@
+# A map with two errors (overlapping signals, an unknown receiver), for the picture of the Validation panel
+mapcan: 2
+document: {title: Map with problems, version: 0.1.0, language: en}
+buses:
+  - name: can1
+    title: Demo bus
+    protocol: can
+    bitrate: 500000
+    devices:
+      - name: pump
+        title: Pump
+        frames:
+          - name: pump_state
+            id: 0x1A1
+            length: 8
+            cycle_ms: 100
+            receivers: [nobody]
+            signals:
+              - {name: pressure, encoding: number, byte: 0, byte_length: 2, factor: 0.01, unit: bar}
+              - {name: speed, encoding: number, byte: 1, byte_length: 2, unit: rpm}

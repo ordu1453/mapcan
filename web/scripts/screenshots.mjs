@@ -20,8 +20,8 @@ const mapcan = process.env.MAPCAN ?? venv("mapcan");
 const python = process.env.PYTHON ?? venv("python");
 const PORT = 8798;
 // A small window at twice the pixel density: the README shows the pictures about 900 pixels wide, and the text
-// of the editor stays readable there
-const SIZE = { width: 1100, height: 720 };
+// of the editor stays readable there. From 1280 the form stands beside the layout
+const SIZE = { width: 1280, height: 760 };
 const SCALE = 2;
 const themes = process.argv.slice(2).filter((t) => t === "light" || t === "dark");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -160,7 +160,7 @@ async function demoShot(browser, theme) {
       at = [x, y];
     };
     const bit = async (n) => {
-      const b = await page.locator(`.bg-cell[title="bit ${n}"]`).boundingBox();
+      const b = await page.locator(`.bg-cell[data-bit="${n}"]`).boundingBox();
       return [b.x + b.width / 2, b.y + b.height / 2];
     };
     const drag = async (from, to) => {

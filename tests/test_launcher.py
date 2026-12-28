@@ -457,3 +457,16 @@ def test_main(monkeypatch, boxes, mapfile, tmp_path):
     assert launcher.main([str(tmp_path / "missing.yaml")]) == 5
     assert calls == [(mapfile, {"window": False, "readonly": True}), (None, {"window": True, "readonly": False})]
     assert "missing.yaml" in boxes["asked"][0][0]
+
+
+def test_window_title_follows_the_open_file():
+    class Window:
+        title = "mapcan"
+
+        def set_title(self, title):
+            self.title = title
+
+    win = Window()
+    launcher.DialogApi(lambda: win).set_title("bus.yaml — mapcan")
+    assert win.title == "bus.yaml — mapcan"
+    launcher.DialogApi(lambda: None).set_title("bus.yaml — mapcan")   # the window is closed already

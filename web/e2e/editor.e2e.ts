@@ -24,10 +24,11 @@ async function select(page: Page, ...labels: string[]): Promise<void> {
 }
 
 const field = (page: Page, label: string) => page.getByRole("textbox", { name: label });
-// The sections of the inspector fold like an accordion: one is open, the others show a summary
+// The sections of the form are open; a rare one (Multiplexing, Object dictionary) is folded while it is empty
 async function openSection(page: Page, name: string): Promise<void> {
   const toggle = page.locator(".sec-toggle").filter({ hasText: name });
-  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+  await expect(page.locator(".insp .form-section").filter({ hasText: name })).toBeVisible();
+  if ((await toggle.count()) && (await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 }
 
 test.describe("a map opened by mapcan serve", () => {
@@ -142,7 +143,7 @@ test.describe("a map opened by mapcan serve", () => {
   test("the bit layout adds signals on purpose only, and dims the others around the selected one", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
-    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    const cell = (bit: number) => page.locator(`.bg-cell[data-bit="${bit}"]`);
     const yamlText = async () => {
       await page.getByRole("button", { name: "YAML", exact: true }).click();
       const text = await page.locator(".yaml-editor textarea").inputValue();
@@ -182,7 +183,7 @@ test.describe("a map opened by mapcan serve", () => {
   test("the first click on a signal in the layout selects it, only the selected one is moved", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
-    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    const cell = (bit: number) => page.locator(`.bg-cell[data-bit="${bit}"]`);
     const drag = async (from: number, to: number) => {
       await cell(from).hover();
       await page.mouse.down();
@@ -217,7 +218,7 @@ test.describe("a map opened by mapcan serve", () => {
     await select(page, "Pump", "pump_state", "pressure");
     const name = field(page, "Identifier");
     await name.fill("pressure_new");
-    await page.locator('.bg-cell[title="bit 32"]').click();
+    await page.locator('.bg-cell[data-bit="32"]').click();
     await expect(page.getByRole("heading", { name: /^temperature/ })).toBeVisible();
     await page.getByRole("button", { name: "YAML", exact: true }).click();
     const yaml = page.locator(".yaml-editor textarea");
@@ -233,14 +234,14 @@ test.describe("a map opened by mapcan serve", () => {
     const labels = page.locator(".bitgrid .bg-label, .bitgrid .bg-field-label");
     await expect(frame).toContainText("0x1A1");
     await expect(objects).toBeVisible();
-    await expect(page.locator(".cap")).toBeVisible();
+    await expect(page.locator(".frame-route")).toBeVisible();
     await expect(page.locator(".layout-head")).toContainText("8 bytes");
 
-    await page.locator('.bg-cell[title="bit 8"]').click();
+    await page.locator('.bg-cell[data-bit="8"]').click();
     await expect(page.getByRole("heading", { name: "alarms Object" })).toBeVisible();
     await expect(frame).toHaveCount(0);
     await expect(objects).toHaveCount(0);
-    await expect(page.locator(".cap")).toHaveCount(0);
+    await expect(page.locator(".frame-route")).toHaveCount(0);
     await expect(page.locator(".layout-head")).not.toContainText("8 bytes");
     // Its own flags are there, the other signals are in the layout without their names
     await expect(page.getByRole("heading", { name: /^Bit field flags/ })).toBeVisible();
@@ -254,7 +255,7 @@ test.describe("a map opened by mapcan serve", () => {
     await page.keyboard.press("Escape");
     await expect(open).toBeFocused();
     // A flag goes back to its object, the object to its frame
-    await page.locator('.bg-cell[title="bit 8"]').click();
+    await page.locator('.bg-cell[data-bit="8"]').click();
     await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
     await page.getByRole("button", { name: "Back to object" }).click();
     await expect(page.getByRole("heading", { name: "alarms Object" })).toBeVisible();
@@ -264,47 +265,61 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(labels.filter({ hasText: "pressure" }).first()).toBeVisible();
   });
 
-  test("the values under the layout are of the selected object, whatever the pointer is over", async ({ page, editor }) => {
-    await page.setViewportSize({ width: 900, height: 800 });
+  test("the tip at the pointer names what is under it; the values of the selected object are in the heading and the form", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
-    const info = page.locator(".bitgrid-info");
-    const peek = page.locator(".bit-peek");
-    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
-    // The page opens with another object under the pointer at rest: it is not named
-    const row = page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" });
-    await row.scrollIntoViewIfNeeded();
-    await row.click();
-    await expect(info).toContainText(/pressure.*16–31/);
-    await expect(peek).toHaveCount(0);
-
+    const facts = page.locator(".ne-head .facts");
+    const tip = page.locator(".bit-peek");
+    const cell = (bit: number) => page.locator(`.bg-cell[data-bit="${bit}"]`);
+    const row = page.locator(".node-editor tr.clickable").filter({ hasText: "speed" });
+    // Nothing on the page moves when the pointer goes over the layout: the tip is beside it, the row in the list is marked
+    const place = async () => (await row.boundingBox())!.y;
+    const before = await place();
     await cell(45).hover();
-    await expect(peek).toHaveText(/Another object\s*speed\s*bits 40–55/);
-    await expect(info).toContainText(/pressure.*16–31/);
+    await expect(tip).toHaveText(/speed\s*bits 40–55 · 16 bits\s*number, unsigned · little-endian\s*bit 45 — byte 5, bit 5/);
+    await expect(row).toHaveClass(/marked/);
+    expect(await place()).toBe(before);
     await cell(60).hover();
-    await expect(peek).toHaveCount(0);
-    await cell(45).click();
-    await expect(info).toContainText(/speed.*40–55/);
+    await expect(tip).toHaveText(/Free\s*bit 60 — byte 7, bit 4/);
+    await expect(row).not.toHaveClass(/marked/);
+    // The other way: a row of the list marks its bits
+    await row.hover();
+    await expect(tip).toHaveCount(0);
+    await expect(page.locator(".bg-cell.marked")).toHaveCount(16);
 
-    // The page of a flag has the values of the flag, not those of its field
+    await cell(45).click();
+    await expect(facts).toHaveText("bytes 5–6, bits 40–55, little-endian");
     await cell(8).click();
+    await expect(facts).toHaveText("byte 1, bits 8–15");
     await cell(9).hover();
-    await expect(info).toContainText(/alarms.*8–15/);
-    await expect(peek).toContainText("dry_run");
+    await expect(tip).toContainText("alarms · dry_run");
     await cell(8).click();
     await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
-    await expect(info).toContainText(/overheat.*Bits8Length1 bit/);
+    await expect(facts).toHaveText("byte 1, bit 8");
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Ribbon" }).click();
     await page.locator(".rb-sig").nth(3).hover();
-    await expect(info).toContainText(/alarms.*8–15/);
-    await expect(peek).toHaveText(/Another object\s*temperature\s*bits 32–39/);
-    // On the page of the frame nothing is selected: the strip names what is under the pointer
-    await page.getByRole("button", { name: "Back to frame" }).click();
-    await page.locator(".rb-sig").nth(3).hover();
-    await expect(info).toContainText("temperature");
-    await expect(peek).toHaveCount(0);
+    await expect(tip).toContainText("temperature");
+    await expect(facts).toHaveText("byte 1, bits 8–15");
+  });
+
+  test("a page has one scrollbar, and its columns scroll together", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const scrollers = () => page.locator(".content, .content *").evaluateAll((all) => all.filter((el) =>
+      el.scrollHeight > el.clientHeight + 1 && ["auto", "scroll"].includes(getComputedStyle(el).overflowY)).map((el) => el.className));
+    expect(await scrollers()).toEqual(["content"]);
+    await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).click();
+    await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
+    expect(await scrollers()).toEqual(["content"]);
+    const tops = async () => Promise.all([".ne-main", ".ne-side"].map(async (s) => (await page.locator(s).boundingBox())!.y));
+    const before = await tops();
+    const by = await page.locator(".content").evaluate((e) => { e.scrollTop = e.scrollHeight; return e.scrollTop; });
+    expect(by).toBeGreaterThan(0);
+    const after = await tops();
+    for (const i of [0, 1]) expect(Math.abs(before[i] - after[i] - by)).toBeLessThanOrEqual(1);
   });
 
   // In a narrow window the heading of the frame takes more lines than that of a signal; in a low one the page is scrolled
@@ -313,7 +328,7 @@ test.describe("a map opened by mapcan serve", () => {
       await page.setViewportSize({ width, height });
       await openEditor(page, editor);
       await select(page, "Pump", "pump_state");
-      const cell = page.locator('.bg-cell[title="bit 33"]');
+      const cell = page.locator('.bg-cell[data-bit="33"]');
       await page.locator(".content").evaluate((e) => { e.scrollTop = 120; });
       const before = (await cell.boundingBox())!;
       await page.mouse.click(before.x + 5, before.y + 5);
@@ -338,20 +353,25 @@ test.describe("a map opened by mapcan serve", () => {
     await expect.poll(scroll).toBe(list);
   });
 
-  test("the capsule over the frame names its bus and sender, and its receivers open as a list", async ({ page, editor }) => {
+  test("a frame names its sender beside the heading, and its form is open except for what it does not use", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
-    await expect(page.locator(".cap .cap-seg.tx")).toBeVisible();
-    await page.locator(".cap-seg.rx").click();
-    await expect(page.locator(".cap-menu")).toContainText("Receives this frame");
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".cap-menu")).toHaveCount(0);
+    const route = page.locator(".ne-head .frame-route");
+    await expect(route).toHaveText(/Sender:\s*PMP\s*Pump.*Receivers:\s*none|Sender:\s*PMP.*Receivers:\s*none/);
+    await expect(page.getByRole("textbox", { name: "Identifier" })).toBeVisible();
+    await expect(page.getByLabel("Period, ms")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Description" })).toBeVisible();
+    await expect(page.locator(".sec-toggle")).toHaveCount(1);
+    const mux = page.locator(".sec-toggle").filter({ hasText: "Multiplexing" });
+    await expect(mux).toHaveAttribute("aria-expanded", "false");
+    await expect(mux).toContainText("off");
+    await route.getByRole("button").click();
+    await expect(page.locator(".node-editor h2")).toContainText("Pump");
   });
 
   test("a device shows its exchange as one list under a capsule, with its form as an inspector", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump");
-    await expect(page.locator(".cap")).toContainText("Transmits");
     const table = page.locator("table.exchange");
     await expect(table.locator("tr.grp.tx")).toContainText("Transmits");
     await expect(table.locator("tr.grp.rx")).toContainText("Receives");
@@ -424,7 +444,7 @@ test.describe("a map opened by mapcan serve", () => {
     await expect.poll(yaml).toMatch(/name: overheat, bit: 1[\s\S]*name: dry_run, bit: 2[\s\S]*name: sensor_state, bit: 5/);
 
     // In the layout (alarms is byte 1): a click selects a flag, a drag moves the selected one
-    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    const cell = (bit: number) => page.locator(`.bg-cell[data-bit="${bit}"]`);
     await cell(9).click();
     await expect(page.getByRole("heading", { name: "overheat Flag" })).toBeVisible();
     await cell(9).hover();
@@ -451,15 +471,214 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(page.frameLocator(".preview-frame").getByText("pump_state").first()).toBeVisible();
   });
 
-  test("a narrow window keeps the bar in one row: history, export and the profile are in More", async ({ page, editor }) => {
+  test("a narrow window keeps the bar in one row; what it leaves out is in the menus", async ({ page, editor }) => {
     await page.setViewportSize({ width: 420, height: 800 });
     await openEditor(page, editor);
+    const bar = page.locator(".topbar");
     await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeHidden();
-    expect(await page.locator(".topbar").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    await page.getByRole("button", { name: "More", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeVisible();
-    await page.getByRole("button", { name: "Export", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Markdown", exact: false })).toBeVisible();
+    expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await bar.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(bar.getByRole("button", { name: /^Undo/ })).toBeVisible();
+    await bar.getByRole("button", { name: "View", exact: true }).click();
+    await expect(bar.getByRole("menuitemradio", { name: "YAML" })).toBeVisible();
+    await bar.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Markdown", exact: false })).toBeInViewport({ ratio: 1 });
+  });
+
+  // Every action of the bar, wherever it is: a change of the menus must not lose one
+  test("the menus have every action", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const bar = page.locator(".topbar");
+    const menus: Record<string, string[]> = {
+      File: ["New map…", "Open…", "Import DBC…", "Save", "Save as…", "Reload from disk", "Close map", "minimal.yaml"],
+      Edit: ["Undo", "Redo", "Duplicate", "Delete", "Find in the map", "Author profile…"],
+      View: ["Editor", "YAML", "System", "Light", "Dark"],
+      Git: ["Compare versions…"],
+      Export: ["PDF", "HTML", "Markdown", "Excel", "DBC", "EDS", "C code", "Python module"],
+      Help: ["Documentation", "What's new", "Report an issue"],
+    };
+    await bar.getByRole("button", { name: "File", exact: true }).click();
+    for (const [menu, rows] of Object.entries(menus)) {
+      await bar.getByRole("button", { name: menu, exact: menu !== "Git" }).first().hover();       // an open menu follows the pointer
+      for (const row of rows) await expect(bar.locator(".dropdown .dd-icon").filter({ hasText: row }).first(), `${menu}: ${row}`).toBeVisible();
+    }
+    // The theme and the actions on the node of the page
+    await bar.getByRole("button", { name: "View", exact: true }).hover();
+    await bar.getByRole("menuitemradio", { name: "Dark" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await bar.getByRole("button", { name: "Edit", exact: true }).hover();
+    await bar.getByRole("button", { name: "Duplicate" }).click();
+    await expect(tree(page).locator(".tree-row").filter({ hasText: "pump_state" })).toHaveCount(2);
+    await bar.getByRole("button", { name: "Edit", exact: true }).click();
+    await bar.getByRole("button", { name: /^Undo\b.*Ctrl\+Z$/ }).click();
+    await expect(tree(page).locator(".tree-row").filter({ hasText: "pump_state" })).toHaveCount(1);
+    await bar.getByRole("button", { name: "Edit", exact: true }).click();
+    await bar.getByRole("button", { name: "Find in the map" }).click();
+    await expect(page.getByRole("searchbox")).toBeFocused();
+  });
+});
+
+test.describe("the rows of the tree", () => {
+  test.use({ files: { "vehicle-can.yaml": "examples/vehicle-can.yaml" }, open: "vehicle-can.yaml" });
+
+  test("are one line of one height, with the identifier in full at the right edge", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 1000, height: 1000 });
+    await openEditor(page, editor);
+    await select(page, "Powertrain bus", "Battery management system");
+    const rows = tree(page).locator(".tree-row");
+    expect(await rows.count()).toBeGreaterThan(5);
+    expect(new Set(await rows.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height)))).toEqual(new Set([24]));
+    const ids = tree(page).locator(".tree-row .tsub");
+    expect(new Set(await ids.evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().right)))).size).toBe(1);
+    expect(await ids.evaluateAll((all) => all.every((el) => el.scrollWidth <= el.clientWidth))).toBe(true);
+    // What the row leaves out is in its tooltip
+    await expect(rows.filter({ hasText: "Powertrain bus" })).toHaveAttribute("title", /kbit\/s\nDevices: \d/);
+    await expect(rows.filter({ hasText: "Battery management system" }).first()).toHaveAttribute("title", /BMS \| Battery management system\nFrames: \d/);
+  });
+});
+
+test.describe("a map with a long file name, and a newer version of mapcan", () => {
+  const name = "traction-inverter-and-battery-interface-2026.yaml";
+  test.use({ files: { [name]: "examples/minimal.yaml" }, open: name });
+
+  for (const width of [1000, 1280]) {
+    test(`the main actions have words in one row, and an edit does not move them: ${width}`, async ({ page, editor }) => {
+      await page.route("**/api/update", (route) => route.fulfill({
+        json: { newer: true, latest: "99.0.0", current: "0.0.0", url: "", kind: "manual", can_apply: false, state: "idle", progress: 0 } }));
+      await page.setViewportSize({ width, height: 800 });
+      await openEditor(page, editor);
+      const bar = page.locator(".topbar");
+      const actions = ["File", "Export", "Save"].map((label) => bar.getByRole("button", { name: label, exact: true }));
+      for (const action of actions) await expect(action).toBeVisible();
+      await expect(bar.getByRole("button", { name: /^Git/ })).toBeVisible();
+      await expect(bar.locator(".pill.update")).toBeVisible();
+      expect(await bar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+      const places = () => bar.locator("button:not(.dropdown *):visible").evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().x)));
+      await expect(bar.getByText("offline")).toHaveCount(0);
+      await expect(page).toHaveTitle(`${name} — mapcan`);
+      const before = await places();
+      // In one row: nothing overlaps
+      expect(before).toEqual([...before].sort((a, b) => a - b));
+      await expect(bar.getByText("Not saved")).toBeHidden();
+      await select(page, "Pump");
+      await field(page, "Abbreviation").fill("PU");
+      await field(page, "Abbreviation").press("Enter");
+      await expect(bar.getByText("Not saved")).toBeVisible();
+      expect(await places()).toEqual(before);
+    });
+  }
+});
+
+test.describe("a long file name in a narrow window", () => {
+  const name = "traction-inverter-and-battery-interface-2026.yaml";
+  test.use({ files: { [name]: "examples/minimal.yaml" }, open: name });
+
+  test("nothing in the bar overlaps", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump");
+    await field(page, "Abbreviation").fill("PU");
+    await field(page, "Abbreviation").press("Enter");
+    const bar = page.locator(".topbar");
+    await expect(bar.getByText("Not saved")).toBeVisible();
+    for (const width of [999, 800, 681, 680, 601, 600, 420, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overlap = () => bar.locator("button:visible, .nm:visible, .state:visible").evaluateAll((all) => {
+        const boxes = all.map((el) => el.getBoundingClientRect());
+        return Math.max(...boxes.slice(1).map((box, i) => boxes[i].right - box.left));
+      });
+      await expect.poll(overlap, { message: `${width}px` }).toBeLessThanOrEqual(0);
+    }
+  });
+});
+
+test.describe("the keys of menus, tabs and dialogs", () => {
+  test.use({ files: { "canopen-node.yaml": "examples/canopen-node.yaml" }, open: "canopen-node.yaml" });
+
+  test("a menu opens at its first row, goes with the arrows, and Esc closes it alone", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Traction drive", "drive_status");
+    const heading = page.locator(".node-editor h2");
+    await page.locator(".node-editor tr.clickable").filter({ hasText: "Statusword" }).first().click();
+    await expect(heading).toContainText("Statusword");
+    const file = page.getByRole("button", { name: "File", exact: true });
+    await file.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "New map…" })).toBeFocused();
+    // Left and Right go through the menus of the bar
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("link", { name: "Documentation" })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("button", { name: "New map…" })).toBeFocused();
+    const open = page.locator(".dropdown").getByRole("button", { name: /^Open/ });
+    for (let i = 0; i < 4 && !(await open.and(page.locator(":focus")).count()); i++) await page.keyboard.press("ArrowDown");
+    await expect(open).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(page.getByRole("button", { name: "New map…" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".dropdown")).toHaveCount(0);
+    await expect(file).toBeFocused();
+    await expect(heading).toContainText("Statusword");                       // the page did not take the Esc
+  });
+
+  test("a dialog keeps Tab inside and gives the focus back to its button", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await page.locator(".avatar-btn").click();
+    const dialog = page.getByRole("dialog", { name: "Author profile" });
+    await expect(dialog.getByRole("textbox").first()).toBeFocused();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press(i < 4 ? "Tab" : "Shift+Tab");
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".avatar-btn")).toBeFocused();
+  });
+
+  test("the arrows go through the tabs of a bus; the form of a new structure does not follow to a device", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Drive bus");
+    await page.getByRole("tab", { name: "Overview" }).focus();
+    await page.keyboard.press("ArrowRight");
+    const objects = page.getByRole("tab", { name: "Objects" });
+    await expect(objects).toHaveAttribute("aria-selected", "true");
+    await expect(objects).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await page.locator(".structures").getByRole("button", { name: "+ Structure" }).click();
+    await expect(page.locator(".structure-add")).toBeVisible();
+    await select(page, "Traction drive");
+    await expect(page.locator(".structure-add")).toHaveCount(0);
+  });
+
+  test("structures are added, opened and removed in the list on the overview; the tabs only go to them", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Traction drive");
+    const list = page.locator(".structures");
+    const tab = (name: string) => page.getByRole("tab", { name, exact: true });
+    await list.getByRole("button", { name: "+ Structure" }).click();
+    await list.getByRole("combobox", { name: "Identifier" }).fill("modes");
+    await list.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(tab("modes")).toHaveAttribute("aria-selected", "true");
+    await tab("Overview").click();
+    const row = list.getByRole("row", { name: /modes/ });
+    await expect(row).toContainText("Enumeration");
+    await row.getByRole("button", { name: "modes" }).click();
+    await expect(tab("modes")).toHaveAttribute("aria-selected", "true");
+    await tab("Overview").click();
+    await row.getByRole("button", { name: "Remove structure" }).click();
+    await expect(row).toHaveCount(0);
+    await expect(tab("modes")).toHaveCount(0);
+  });
+
+  test("the frames of a device are in the tree without group rows, the sent ones first", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Traction drive");
+    const dirs = await tree(page).locator(".tree-row .ticon.frame").evaluateAll((all) => all.map((x) => (x.classList.contains("rx") ? "rx" : "tx")));
+    expect(dirs).toContain("tx");
+    expect(dirs).toContain("rx");
+    expect(dirs).toEqual([...dirs].sort().reverse());
+    await expect(tree(page).getByText(/^(Transmits|Receives)$/)).toHaveCount(0);
   });
 });
 
@@ -471,9 +690,9 @@ test.describe("a CANopen map with frames of other devices", () => {
     await page.getByRole("searchbox").fill("0x185");
     await expect(tree(page).getByRole("status")).toHaveText("2 found");
     await expect(tree(page).locator(".tree-row.match")).toHaveCount(2);
-    await expect(tree(page).locator(".tree-row.link.match")).toContainText("receiver link");
-    // A group counts the frames the search shows
-    await expect(tree(page).locator(".tree-group .gcount")).toHaveText(["1", "1"]);
+    const link = tree(page).locator(".tree-row.link.match");
+    await expect(link.getByRole("img", { name: "receiver link" })).toBeVisible();
+    await expect(link).toHaveAttribute("title", /Receives the frame from/);
   });
 
   /** Tab until the control with this name has the focus. */
@@ -526,7 +745,7 @@ test.describe("a CANopen map with frames of other devices", () => {
     await expect(page.locator(".node-editor").getByRole("button", { name: "Statusword" })).toHaveCount(0);
     // With the mouse the focus left on a name in the tree does not matter
     await tree(page).getByRole("button", { name: "drive_status", exact: true }).click();
-    await page.locator('.bg-cell[title="bit 16"]').click();
+    await page.locator('.bg-cell[data-bit="16"]').click();
     await expect(page.locator(".node-editor h2")).toContainText("Velocity actual value");
     await page.keyboard.press("Delete");
     await expect(page.locator(".node-editor").getByRole("button", { name: "Velocity actual value" })).toHaveCount(0);
@@ -548,40 +767,25 @@ test.describe("a map with floats of implied length", () => {
     await expect(page.locator(".mux-bar").getByRole("button", { name: "CELLS_1_3" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  for (const width of [900, 1024]) {
-    test(`the form and the list of a 64-byte frame are one click from its layout, and back: ${width}`, async ({ page, editor }) => {
-      await page.setViewportSize({ width, height: 800 });
-      await openEditor(page, editor);
-      await page.getByRole("searchbox").fill("log_record");
-      await tree(page).getByRole("button", { name: "log_record" }).click();
-      const layout = page.locator(".layout-head");
-      const form = page.locator(".insp");
-      const list = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Signals/ }) });
-      await layout.getByRole("button", { name: "Signals" }).click();
-      await expect(list.getByRole("button", { name: "payload" })).toBeInViewport();
-      await list.getByRole("button", { name: "Layout" }).click();
-      await expect(page.locator('.bg-cell[title="bit 0"]')).toBeInViewport();
-      // Next to the layout there is nothing to go back to
-      await expect(form.getByRole("button", { name: "Layout" })).toBeHidden();
-      await layout.getByRole("button", { name: "Signals" }).click();
-      const scroll = () => page.locator(".content").evaluate((e) => e.scrollTop);
-      const at = await scroll();
-      await list.getByRole("button", { name: "payload" }).click();
+  test("back from a signal of a long frame, its list is where it was", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 900, height: 800 });
+    await openEditor(page, editor);
+    await page.getByRole("searchbox").fill("log_record");
+    await tree(page).getByRole("button", { name: "log_record" }).click();
+    const payload = page.locator("section.card").filter({ has: page.getByRole("heading", { name: /^Signals/ }) }).getByRole("button", { name: "payload" });
+    await payload.scrollIntoViewIfNeeded();
+    const scroll = () => page.locator(".content").evaluate((e) => e.scrollTop);
+    const at = await scroll();
+    expect(at).toBeGreaterThan(100);
+    await payload.click();
+    await expect(page.locator(".node-editor h2")).toContainText("payload");
+    await page.locator(".content").evaluate((e) => { e.scrollTop = 420; });
+    await page.locator(".layout-head").getByRole("button", { name: "Back to frame" }).click();
+    await expect(page.locator(".node-editor h2")).toContainText("log_record");
+    await expect.poll(scroll).toBe(at);
+  });
 
-      // The links are there from the keyboard too; the next Tab goes on from the title of the section
-      await layout.getByRole("button", { name: "Properties" }).press("Enter");
-      await expect(form.locator(".insp-title")).toBeFocused();
-      await expect(field(page, "Identifier")).toBeInViewport();
-      await form.getByRole("button", { name: "Layout" }).press("Enter");
-      await expect(page.locator('.bg-cell[title="bit 64"]')).toBeInViewport();
-      await layout.getByRole("button", { name: "Properties" }).click();
-      await form.getByRole("button", { name: "Back to frame" }).click();
-      await expect(page.locator(".node-editor h2")).toContainText("log_record");
-      await expect.poll(scroll).toBe(at);
-    });
-  }
-
-  test("beside the layout the form needs no link, and a drag in a scrolled layout does not move it", async ({ page, editor }) => {
+  test("the way back shows in the heading of a scrolled layout, and a drag in a scrolled layout does not move it", async ({ page, editor }) => {
     await page.setViewportSize({ width: 1440, height: 800 });
     await openEditor(page, editor);
     await page.getByRole("searchbox").fill("payload");
@@ -591,7 +795,7 @@ test.describe("a map with floats of implied length", () => {
     await page.setViewportSize({ width: 900, height: 800 });
     await page.locator(".content").evaluate((e) => { e.scrollTop = 420; });
     await expect(page.locator(".layout-head").getByRole("button", { name: "Back to frame" })).toBeVisible();
-    const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
+    const cell = (bit: number) => page.locator(`.bg-cell[data-bit="${bit}"]`);
     const y = async () => (await cell(136).boundingBox())!.y;
     const before = await y();
     await cell(120).hover();
@@ -664,7 +868,7 @@ test.describe("the start screen", () => {
     await expect(page.getByRole("heading", { name: "pressure Object" })).toBeVisible();
   });
 
-  test("a message of a collapsed frame group moves to the group, and then to the device", async ({ page, editor }) => {
+  test("a message of a frame is on its closed device, and on the frame when the device is open", async ({ page, editor }) => {
     const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
     writeFileSync(join(editor.dir, "broken.yaml"), broken);
     await page.goto(editor.url);
@@ -674,11 +878,8 @@ test.describe("the start screen", () => {
     const device = tree(page).locator(".tree-row", { hasText: "Pump" }).first();
     await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // the device is closed: the frame's message is on it
     await device.click();
-    const group = tree(page).locator(".tree-group.tx");
-    await expect(group.locator(".tbadge")).toHaveCount(0);                    // the frame is visible with its own icon
-    await group.getByRole("button").click();                                    // collapse the group
-    await expect(group.locator(".tbadge.error")).toBeVisible();               // the message moved to the group
-    await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // and to the device
+    await expect(tree(page).locator(".tree-row:has(.ticon.frame) .tbadge.error")).toBeVisible();
+    await expect(device.locator(".tbadge")).toHaveCount(0);
   });
 
   test("a DBC file is imported as a map next to it (#128)", async ({ page, editor }) => {

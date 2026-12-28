@@ -219,14 +219,14 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
       <table class="list od-table" :style="{ minWidth: `${420 + DEVICE_COL_PX * extraColumns}px` }">
         <colgroup><col class="od-c-twisty" /><col class="od-c-index" /><col />
           <col v-for="di in extraColumns" :key="di" :style="{ width: `${DEVICE_COL_PX}px` }" /><col class="od-c-act" /></colgroup>
-        <thead v-if="!isDevice"><tr>
-          <th></th><th>{{ t("Index") }}</th><th>{{ t("Object") }}</th><th class="od-dev">{{ t("Locked") }}</th>
-          <th v-for="(d, di) in deviceColumns" :key="di" class="od-dev" :title="deviceLabel(d, lang)">{{ deviceLabel(d, lang) }}</th><th></th>
+        <thead><tr>
+          <th></th><th>{{ t("Index") }}</th><th>{{ t("Object") }}</th><th v-if="!isDevice" class="od-dev">{{ t("Locked") }}</th>
+          <th v-for="(d, di) in deviceColumns" :key="di" class="od-dev" :title="deviceLabel(d, lang)">{{ deviceLabel(d, lang) }}</th><th class="act">{{ t("In map") }}</th>
         </tr></thead>
         <tbody v-for="a in areas" :key="a.first">
           <!-- The heading of an area, as a section heading in code: it folds the area, its + adds an object -->
           <tr class="od-area" @click="fold(a)">
-            <td class="od-twisty"><button type="button" class="node-link" :aria-expanded="!folded.has(a.first)" :aria-label="t(a.title)">{{ folded.has(a.first) ? "▸" : "▾" }}</button></td>
+            <td class="od-twisty"><button type="button" class="node-link" :aria-expanded="!folded.has(a.first)" :aria-label="t(a.title)"><svg class="chev" :class="{ open: !folded.has(a.first) }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg></button></td>
             <td :colspan="COLUMNS + extraColumns">
               <span class="mono">{{ hex(a.first, 4) }}–{{ hex(a.last, 4) }}</span> {{ t(a.title) }}
             </td>
@@ -256,7 +256,7 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
                            :aria-label="deviceLabel(d, lang)"
                            @change="includeDeviceStandard(Number(di), l.standard!, ($event.target as HTMLInputElement).checked)" />
                   </td>
-                  <td class="act"><input class="od-icon" type="checkbox" :checked="false" :disabled="readonly"
+                  <td class="act"><input type="checkbox" :checked="false" :disabled="readonly"
                                          :aria-label="t('Include {name} in the map', { name: l.standard.make(lang).name })"
                                          :title="t('Include in the map')" @change="include(l.standard, true)" /></td>
                 </tr>
@@ -264,7 +264,7 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
                   <tr :class="['od-obj', level(ownDiags(l.row.path)), { 'od-inherited': l.row.inherited, 'od-group': kindOf(l.row.obj) !== 'var' }]"
                       :title="messages(ownDiags(l.row.path))">
                     <td class="od-twisty" @click="toggle(l.row)"><button v-if="kindOf(l.row.obj) !== 'var'" type="button" class="node-link" :aria-expanded="isOpen(l.row)"
-                                                                   :aria-label="isOpen(l.row) ? t('Collapse') : t('Expand')">{{ isOpen(l.row) ? "▾" : "▸" }}</button></td>
+                                                                   :aria-label="isOpen(l.row) ? t('Collapse') : t('Expand')"><svg class="chev" :class="{ open: isOpen(l.row) }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg></button></td>
                     <td class="mono">{{ indexText(l.row.index) }}<span v-if="kindOf(l.row.obj) === 'var'">:00</span></td>
                     <td>
                       <input v-if="renaming === pathKey(l.row.path)" class="mono od-rename" :value="l.row.obj?.name"
@@ -299,7 +299,7 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
                             :aria-label="t('An object of the bus: it is changed on the bus\'s page')">
                         <svg viewBox="0 0 16 16" aria-hidden="true"><rect class="od-fill" x="2.5" y="7" width="11" height="7.5" rx="1.5" /><path d="M5 7V5a3 3 0 0 1 6 0v2" /></svg>
                       </span>
-                      <input v-else-if="!l.row.inherited && standardAt(l.row.index)" class="od-icon" type="checkbox" checked :disabled="readonly"
+                      <input v-else-if="!l.row.inherited && standardAt(l.row.index)" type="checkbox" checked :disabled="readonly"
                              :aria-label="t('Include {name} in the map', { name: l.row.obj?.name })" :title="t('Include in the map')"
                              @change="include(standardAt(l.row.index)!, false, l.row)" />
                       <button v-else-if="!readonly && !l.row.inherited" class="od-icon" :title="t('Delete')" :aria-label="t('Delete')"

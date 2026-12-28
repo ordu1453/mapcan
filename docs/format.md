@@ -474,10 +474,10 @@ the bus's), an SDO exchange or a PDO signal that addresses an object not in it i
 
 ### Reusable structures
 
-Bus and device settings have **Properties** and **Structures** tabs. The left tree lists buses,
+The page of a bus or a device has the **Overview** tab and a tab for each of its structures. The left tree lists buses,
 devices and frames; signals and flags are opened from the frame layout or its object list.
-Use **+** beside Structures (also available in Properties) to add a named enumeration or bit mask.
-Use **×** to disable a structure without losing its definitions; adding the same identifier restores it.
+Use **+ Structure** in the **Structures** list on the overview to add a named enumeration or bit mask.
+Use **×** in its row to disable a structure without losing its definitions; adding the same identifier restores it.
 Remove all bus locks before disabling a structure containing mandatory entries.
 
 CANopen offers **Objects**, **States** (NMT heartbeat states: boot-up 0, stopped 4, operational 5,

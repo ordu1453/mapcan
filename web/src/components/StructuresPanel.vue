@@ -7,7 +7,6 @@ import { hex } from "../bits";
 import { parseInteger } from "@mapcan/forms";
 import type { Path } from "../types";
 import { t } from "../i18n";
-import Icon from "./Icon.vue";
 import HelpTip from "./HelpTip.vue";
 
 const props = defineProps<{ owner: Path; name: string }>();
@@ -99,10 +98,10 @@ function toggleDevice(di: number, row: Row, on: boolean) {
       </label>
       <div class="field">
         <span class="field-label">{{ t("Structure type") }}</span>
-        <div class="seg" role="group" :aria-label="t('Structure type')">
-          <button type="button" class="seg-btn" :class="{ active: effective?.kind === 'enum' }" :aria-pressed="effective?.kind === 'enum'"
+        <div class="switch" role="group" :aria-label="t('Structure type')">
+          <button type="button" :aria-pressed="effective?.kind === 'enum'"
                   :disabled="kindLocked" @click="save({ kind: 'enum' })">{{ t("Enumeration") }}</button>
-          <button type="button" class="seg-btn" :class="{ active: effective?.kind === 'bitmask' }" :aria-pressed="effective?.kind === 'bitmask'"
+          <button type="button" :aria-pressed="effective?.kind === 'bitmask'"
                   :disabled="kindLocked" @click="save({ kind: 'bitmask' })">{{ t("Bit mask") }}</button>
         </div>
       </div>
@@ -110,7 +109,7 @@ function toggleDevice(di: number, row: Row, on: boolean) {
     </div>
     <div class="od-scroll">
       <table class="list structure-values">
-        <thead><tr><th class="ic" :title="t('Include in the map')" :aria-label="t('Include in the map')"><Icon name="check" /></th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th class="ic" :title="t('Locked')" :aria-label="t('Locked')"><Icon name="lock" /></th>
+        <thead><tr><th class="ic" :title="t('Include in the map')">{{ t("In map") }}</th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th class="ic">{{ t("Locked") }}</th>
           <template v-if="!isDevice"><th v-for="(d, di) in bus.devices ?? []" :key="di">{{ deviceLabel(d, lang) }}</th></template>
         </tr></thead>
         <tbody><tr v-for="row in rows" :key="row.key">

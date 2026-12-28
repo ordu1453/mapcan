@@ -24,6 +24,8 @@ const props = defineProps<{
   synthetic?: string | null;
   /** "grid": a row per byte, edited by dragging; "ribbon": strips of 64 bits, to see how signals cross bytes. */
   view?: "grid" | "ribbon";
+  /** Name of the signal under the pointer in the list of the frame: marked in the layout. */
+  marked?: string | null;
 }>();
 const emit = defineEmits<{
   select: [path: Path];
@@ -34,6 +36,8 @@ const emit = defineEmits<{
   "update:muxValue": [value: number | null];
   /** A signal mapcan lays out itself is selected (null: none). */
   synthetic: [name: string | null];
+  /** The signal under the pointer, for the list of the frame. */
+  hover: [name: string | null];
 }>();
 
 type Drag =
@@ -280,6 +284,7 @@ function cellClass(c: Cell) {
   return {
     empty: !c.owners.length,
     conflict: c.conflict,
+    marked: !!props.marked && c.owners.some((s) => s.name === props.marked),
     selected: isSel,
     "flag-selected": flagSel,
     preview: !!p && p.bits.has(c.bit),
@@ -459,41 +464,61 @@ function onDouble(c: Cell) {
   if (!props.readonly && !c.owners.length) emit("create", c.bit, 1);
 }
 
-// ------------------------------------------------------------------ another signal under the pointer
+// ------------------------------------------------------------------ what is under the pointer
 
 const wrap = ref<HTMLElement | null>(null);
 /** The pointer over the layout, once it has moved since the selection: a page opened under a pointer at rest names
  * no other signal. */
 const pointer = ref<{ x: number; y: number; above: boolean } | null>(null);
+/** The tip shows when the pointer rests, not on its way across the layout; then it follows the pointer. */
+const rested = ref(false);
+let rest = 0;
 let pressed: { x: number; y: number } | null = null;
-const onPress = (e: PointerEvent) => { pressed = { x: e.clientX, y: e.clientY }; };
-watch(() => pathKey(props.selected), () => { pointer.value = null; });
+function leave() {
+  window.clearTimeout(rest);
+  rest = 0;
+  rested.value = false;
+  pointer.value = null;
+}
+const onPress = (e: PointerEvent) => { pressed = { x: e.clientX, y: e.clientY }; leave(); };
+watch(() => pathKey(props.selected), leave);
 function onMove(e: MouseEvent) {
   if (!pointer.value && pressed && e.clientX === pressed.x && e.clientY === pressed.y) return;
   const box = wrap.value!.getBoundingClientRect();
   const top = wrap.value!.closest(".content")?.getBoundingClientRect().top ?? 0;
-  pointer.value = { x: e.clientX - box.left, y: e.clientY - box.top, above: e.clientY - top > 90 };
+  pointer.value = { x: e.clientX - box.left, y: e.clientY - box.top, above: e.clientY - top > 130 };
+  if (!rested.value) {
+    window.clearTimeout(rest);
+    rest = window.setTimeout(() => { rested.value = true; }, 350);
+  }
 }
 
 const bitsOf = (s: { occupied: number[] }) => (s.occupied.length === 1 ? t("bit {bit}", { bit: s.occupied[0] })
   : t("bits {range}", { range: rangeLabel(Math.min(...s.occupied), Math.max(...s.occupied)) }));
 const lengthOf = (n: number) => (n === 1 ? t("1 bit") : t("{n} bits", { n }));
 
-/** What a click under the pointer would open instead of the selected signal or flag. */
-const other = computed(() => {
-  const sel = selectedSignal.value;
-  if (!sel || drag.value || !pointer.value) return null;
+const hovered = computed(() => {
   const c = !ribbonView.value && hover.value !== null ? cells.value[hover.value] : null;
-  const s = ribbonView.value ? hoverSig.value : c && !c.owners.includes(sel) ? c.owners[0] : null;
-  if (s && s !== sel) {
-    return { label: props.objects ? t("Another object") : t("Another signal"), name: s.name, color: colorOf(s), bits: bitsOf(s) };
-  }
-  const flag = c?.owners[0] === sel && c.flagIndex !== null ? sel.flags[c.flagIndex] : null;
-  if (!flag || c!.flagIndex === selectedFlagIndex.value) return null;
-  return { label: selectedFlag.value ? t("Another flag") : t("Flag"), name: flag.name, color: colorOf(sel), bits: bitsOf(flag) };
+  return { cell: c, signal: ribbonView.value ? hoverSig.value : c?.owners.find((s) => s === selectedSignal.value) ?? c?.owners[0] ?? null };
 });
-/** Beside the pointer, on the side with more room; above it, so that the strip of the selected signal stays visible. */
-const otherStyle = computed(() => {
+watch(() => hovered.value.signal?.name ?? null, (name) => emit("hover", name));
+
+/** The tip beside the pointer: the signal or the flag with its place and type, and the bit. The values of the selected
+ * one are in its form: over it, only the bit. */
+const tip = computed(() => {
+  if (drag.value || !pointer.value || !rested.value) return null;
+  const { cell: c, signal: s } = hovered.value;
+  const bit = c ? t("bit {bit} — byte {byte}, bit {inbyte}", { bit: c.bit, byte: Math.floor(c.bit / 8), inbyte: c.bit % 8 }) : null;
+  const flag = s && c?.owners[0] === s && c.flagIndex !== null ? s.flags[c.flagIndex] : null;
+  const mine = !!s && s === selectedSignal.value && (!flag || c!.flagIndex === selectedFlagIndex.value);
+  if (!s || mine) return bit ? { name: s ? null : t("Free"), color: null, lines: [bit] } : null;
+  if (flag) return { name: `${s.name} · ${flag.name}`, color: colorOf(s), lines: [`${bitsOf(flag)} · ${lengthOf(flag.bit_length)}`, bit] };
+  const type = s.encoding === "number" ? `${s.encoding}, ${s.signed ? t("signed") : t("unsigned")}` : s.encoding;
+  const order = s.byte_order === "big_endian" ? t("big-endian") : t("little-endian");
+  return { name: s.name, color: colorOf(s), lines: [`${bitsOf(s)} · ${lengthOf(s.bit_length)}`, `${type} · ${order}`, bit] };
+});
+/** Beside the pointer, on the side with more room, and above it. */
+const tipStyle = computed(() => {
   const p = pointer.value;
   if (!p || !wrap.value) return {};
   const { width, height } = wrap.value.getBoundingClientRect();
@@ -531,13 +556,6 @@ const status = computed(() => {
     const verb = d.mode === "create" ? (props.objects ? t("New object") : t("New signal")) : d.mode === "move" ? t("Move") : t("Length");
     return t("{verb}: bits {bits} ({n} bits)", { verb, bits: rangeLabel(p.start, p.start + p.length - 1), n: p.length });
   }
-  if (!ribbonView.value && hover.value !== null) {
-    const b = hover.value;
-    const c = cells.value[b];
-    const who = c?.owners.map((s) => s.name).join(", ");
-    return t("bit {bit} — byte {byte}, bit {inbyte}", { bit: b, byte: Math.floor(b / 8), inbyte: b % 8 })
-      + (who ? " · " + who : "") + (c?.flag ? " · " + c.flag : "");
-  }
   if (!props.readonly && selectedSignal.value?.flags.length) {
     return t("Click a flag to select it, drag the selected flag to move it, its edge to resize. Alt+drag moves the whole field.");
   }
@@ -549,33 +567,10 @@ const status = computed(() => {
       : t("Drag across two or more free bits to add a signal (double-click: one bit). Drag a signal to move it, its edge to resize.");
 });
 
-/** The strip under the grid: the selected signal or flag, whatever the cursor is over; with none selected, the signal
- * under the cursor. Null during a drag or with neither. */
-const info = computed(() => {
-  if (drag.value) return null;
-  const f = selectedFlag.value;
-  if (f) {
-    return { name: f.name, color: colorOf(selectedSignal.value!), kind: t("Flag"),
-      bits: rangeLabel(Math.min(...f.occupied), Math.max(...f.occupied)), length: lengthOf(f.bit_length) };
-  }
-  const c = !ribbonView.value && hover.value !== null ? cells.value[hover.value] : null;
-  const s = selectedSignal.value ?? (c ? c.owners[0] : hoverSig.value);
-  if (!s) return null;
-  const flag = !selectedSignal.value && c?.owners[0] === s ? c.flag : null;
-  return {
-    name: s.name,
-    color: colorOf(s),
-    kind: flag ? t("Flag {name}", { name: flag }) : s.flags.length || s.encoding === "bitfield" ? t("Bit field") : props.objects ? t("Object") : t("Signal"),
-    bits: rangeLabel(Math.min(...s.occupied), Math.max(...s.occupied)),
-    length: lengthOf(s.bit_length),
-    order: s.byte_order === "big_endian" ? t("big-endian") : t("little-endian"),
-    encoding: s.encoding === "number" ? `${s.encoding}, ${s.signed ? t("signed") : t("unsigned")}` : s.encoding,
-  };
-});
 </script>
 
 <template>
-  <div ref="wrap" class="bitgrid-wrap" @mousemove="onMove" @mouseleave="pointer = null">
+  <div ref="wrap" class="bitgrid-wrap" @mousemove="onMove" @mouseleave="leave">
     <div v-if="ribbonView" class="ribbon" :class="{ 'has-selection': selectedBits.size > 0 }" @mouseleave="hoverSig = null">
       <div v-for="strip in strips" :key="strip.first" class="rb" :style="{
              gridTemplateColumns: `repeat(${strip.cols}, minmax(0, 1fr))`,
@@ -584,8 +579,7 @@ const info = computed(() => {
              :style="{ gridColumn: b, gridRow: 1 }">{{ (b - 1) % 8 === 0 || (b - 1) % 8 === 7 ? strip.first + b - 1 : "" }}</div>
         <div v-for="y in strip.cols / 8" :key="'y' + y" class="rb-byte" :class="{ odd: y % 2 === 1 }"
              :style="{ gridColumn: `${(y - 1) * 8 + 1} / span 8`, gridRow: `2 / span ${strip.lanes}` }" />
-        <div v-for="(r, i) in strip.runs" :key="'r' + i" class="rb-sig" :class="{ sel: selectedSignal === r.sig }"
-             :title="selectedSignal ? undefined : `${r.sig.name}: ${t('bits {range}', { range: rangeLabel(r.sig.start_bit, r.sig.start_bit + r.sig.bit_length - 1) })}`"
+        <div v-for="(r, i) in strip.runs" :key="'r' + i" class="rb-sig" :class="{ sel: selectedSignal === r.sig, marked: marked === r.sig.name }"
              :style="{ gridRow: r.lane + 2, gridColumn: `${r.start + 1} / span ${r.len}`, background: colorOf(r.sig) }"
              @click="pickSignal(r.sig)" @mouseenter="hoverSig = r.sig">
           <span v-if="r.len >= 6 && (!focused || focused === r.sig)">{{ r.sig.name }}</span>
@@ -607,7 +601,7 @@ const info = computed(() => {
 
       <div v-for="c in cells" :key="c.bit" class="bg-cell" :class="cellClass(c)" :style="{
              ...cellStyle(c), gridRow: Math.floor(c.bit / 8) + 2, gridColumn: 9 - (c.bit % 8) }"
-           :title="t('bit {bit}', { bit: c.bit })" @mousedown="onDown(c, $event)" @dblclick="onDouble(c)" @mouseenter="onEnter(c)">
+           :data-bit="c.bit" @mousedown="onDown(c, $event)" @dblclick="onDouble(c)" @mouseenter="onEnter(c)">
         <span v-for="h in handles(c)" :key="h" class="grip" :class="h" :data-edge="h" />
       </div>
 
@@ -618,7 +612,7 @@ const info = computed(() => {
 
       <div v-for="(s, i) in segments" :key="'s' + i" class="bg-label"
            :class="{ conflict: s.conflict, selected: s.selected && !s.onPill, mine: s.selected, 'on-pill': s.onPill }"
-           :title="s.title" :style="{ gridRow: s.row + 2, gridColumn: `${s.col + 2} / span ${s.span}` }">
+           :style="{ gridRow: s.row + 2, gridColumn: `${s.col + 2} / span ${s.span}` }">
         <span>{{ s.label }}</span>
         <svg v-if="s.locked" class="bg-lock" viewBox="0 0 16 16" role="img" :aria-label="t('Standard format: cannot be changed')">
           <title>{{ t("Standard format: cannot be changed") }}</title>
@@ -626,29 +620,18 @@ const info = computed(() => {
         </svg>
       </div>
     </div>
-    <div v-if="info" class="bitgrid-info">
-      <i class="sw" :style="{ background: info.color }" />
-      <div class="who"><b>{{ info.name }}</b><span class="muted">{{ info.kind }}</span></div>
-      <dl>
-        <div><dt>{{ t("Bits") }}</dt><dd class="mono">{{ info.bits }}</dd></div>
-        <div><dt>{{ t("Length") }}</dt><dd class="mono">{{ info.length }}</dd></div>
-        <div v-if="info.order"><dt>{{ t("Order") }}</dt><dd class="mono">{{ info.order }}</dd></div>
-        <div v-if="info.encoding"><dt>{{ t("Encoding") }}</dt><dd class="mono">{{ info.encoding }}</dd></div>
-      </dl>
-    </div>
-    <div v-else class="bitgrid-info hint">{{ status }}</div>
-    <div v-if="other" class="bit-peek" :style="otherStyle">
-      <span class="muted">{{ other.label }}</span>
-      <span class="who"><i class="swatch" :style="{ background: other.color }" /><b>{{ other.name }}</b>
-        <span class="mono">{{ other.bits }}</span></span>
-      <span class="muted">{{ t("Click to open") }}</span>
+    <!-- One line in one place: how to edit, or where the drag in progress goes -->
+    <p class="bitgrid-hint">{{ status }}</p>
+    <div v-if="tip" class="bit-peek" :style="tipStyle" role="tooltip">
+      <span v-if="tip.name" class="who"><i v-if="tip.color" class="swatch" :style="{ background: tip.color }" /><b>{{ tip.name }}</b></span>
+      <span v-for="line in tip.lines" :key="line ?? ''" class="muted">{{ line }}</span>
     </div>
     <!-- Under the grid: the grid starts right under the heading's Bits tab -->
     <div v-if="muxOptions.length && !focused" class="mux-bar">
       <span class="mux-label">{{ t("Selector") }} <b class="mono">{{ selector?.name }}</b></span>
-      <span class="mux-seg" role="group" :aria-label="t('Selector')">
-        <button type="button" :class="{ on: muxValue === null }" :aria-pressed="muxValue === null" @click="emit('update:muxValue', null)">{{ t("All") }}</button>
-        <button v-for="[v, n] in muxOptions" :key="v" type="button" :class="{ on: muxValue === v }" :aria-pressed="muxValue === v"
+      <span class="switch mux-seg" role="group" :aria-label="t('Selector')">
+        <button type="button" :aria-pressed="muxValue === null" @click="emit('update:muxValue', null)">{{ t("All") }}</button>
+        <button v-for="[v, n] in muxOptions" :key="v" type="button" :aria-pressed="muxValue === v"
                 @click="emit('update:muxValue', v)"><span class="mux-v mono">{{ v }}</span>{{ n }}</button>
       </span>
     </div>

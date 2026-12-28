@@ -168,6 +168,9 @@ jobs:
       - name: Typecheck and build
         working-directory: web
         run: npm run build
+      - name: Styles use the design tokens (DESIGN.md)
+        working-directory: web
+        run: npm run lint
       - name: Frontend tests
         working-directory: web
         run: npm test
@@ -183,6 +186,21 @@ jobs:
       - name: Browser tests
         working-directory: web
         run: npx playwright install --with-deps chromium && npm run e2e
+      # Pictures of the main screens (web/visual). When they differ, the new ones are attached to the run: an intended
+      # change commits them (CONTRIBUTING.md, "Screenshot comparison")
+      - name: Screenshot comparison
+        id: visual
+        working-directory: web
+        run: npm run visual
+      - name: New pictures
+        if: failure() && steps.visual.outcome == 'failure'
+        working-directory: web
+        run: npm run visual:update -- --output ../visual-update --reporter list
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.visual.outcome == 'failure'
+        with:
+          name: visual-linux
+          path: web/visual/baseline/linux/
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

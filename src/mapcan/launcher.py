@@ -177,7 +177,7 @@ def _webview():
 
 
 class DialogApi:
-    """Methods for the window's JS (window.pywebview.api): the system open and save file dialogs."""
+    """Methods for the window's JS (window.pywebview.api): the system open and save file dialogs, the title."""
 
     FILE_TYPES = {"yaml": ("YAML (*.yaml;*.yml)", "All files (*.*)"), "dbc": ("DBC (*.dbc)", "All files (*.*)")}
 
@@ -197,6 +197,12 @@ class DialogApi:
         if not result:
             return None
         return result if isinstance(result, str) else result[0]
+
+    def set_title(self, title: str) -> None:
+        """The title of the window follows that of the page: it names the open file."""
+        win = self._get_window()
+        if win is not None:
+            win.set_title(title)
 
 
 def _redirect_output() -> None:
