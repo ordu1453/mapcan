@@ -220,7 +220,7 @@ const indexText = (i: unknown) => (typeof i === "number" ? hex(i, 4) : "—");
         <colgroup><col class="od-c-twisty" /><col class="od-c-index" /><col />
           <col v-for="di in extraColumns" :key="di" :style="{ width: `${DEVICE_COL_PX}px` }" /><col class="od-c-act" /></colgroup>
         <thead><tr>
-          <th></th><th>{{ t("Index") }}</th><th>{{ t("Object") }}</th><th v-if="!isDevice" class="od-dev">{{ t("Locked") }}</th>
+          <td /><th>{{ t("Index") }}</th><th>{{ t("Object") }}</th><th v-if="!isDevice" class="od-dev">{{ t("Locked") }}</th>
           <th v-for="(d, di) in deviceColumns" :key="di" class="od-dev" :title="deviceLabel(d, lang)">{{ deviceLabel(d, lang) }}</th><th class="act">{{ t("In map") }}</th>
         </tr></thead>
         <tbody v-for="a in areas" :key="a.first">

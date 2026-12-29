@@ -42,6 +42,7 @@
   --on-signal: #161616;
   --on-signal-error: #a2191f;     /* the hatching of overlapping bits */
   --paper: #ffffff;
+  --error-fill: #da1e28;          /* the ground of "Close" of the app window under the pointer, with white on it */
 
   /* the logo: blue background, white "m", amber "c" (darker on a light background, for contrast) */
   --brand-map: #1e40af;

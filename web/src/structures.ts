@@ -1,3 +1,4 @@
+import { ref } from "vue";
 import { getAt, isCanopen, type Data } from "./model";
 import type { Path } from "./types";
 import { t } from "./i18n";
@@ -66,6 +67,9 @@ export function effectiveStructure(data: Data, owner: Path, name: string): Value
 export function structureOwner(path: Path): Path {
   return path[2] === "devices" ? path.slice(0, 4) : path.slice(0, 2);
 }
+
+/** The group of the structures among the tabs of a bus or a device is open: one choice for all of them. */
+export const groupOpen = ref(false);
 
 /** The pages of a bus or a device beside its overview: the object dictionary ("objects") and the value structures. */
 export function structurePages(data: Data, owner: Path): string[] {

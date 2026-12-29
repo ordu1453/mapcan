@@ -366,7 +366,7 @@ class _Events:
 class _Window:
     def __init__(self, seen):
         self.seen, self.on_top_history = seen, []
-        self.events = SimpleNamespace(closing=_Events(), minimized=_Events(), restored=_Events(),
+        self.events = SimpleNamespace(before_show=_Events(), closing=_Events(), minimized=_Events(), restored=_Events(),
                                       maximized=_Events())
 
     def restore(self):

@@ -182,6 +182,7 @@ src/mapcan/
   diff.py                   map version comparison, changelog
   lsp/                      language server for the editors
   launcher.py               mapcan app: window, single instance, port selection
+  titlebar.py               the app window on Windows without the system title bar
   updates.py                new version check on GitHub Releases; background download and checked install
   web/                      web editor: FastAPI, YAML operations, built UI (static/)
   templates/                document templates (pdf/ — Typst)

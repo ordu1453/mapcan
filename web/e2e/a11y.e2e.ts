@@ -35,6 +35,15 @@ test.describe("a map", () => {
     // A click selects a frame (#146); its objects are in the frame's table, not in the tree
     for (const label of ["Pump", "pump_state"]) await tree.getByText(label).first().click();
     await check(page, "frame");
+    await page.locator(".view-switch").getByRole("button", { name: "Objects" }).click();
+    await check(page, "objects of a frame");
+    await tree.getByText("Pump").first().click({ button: "right" });
+    await check(page, "menu of a node");
+    await page.keyboard.press("Escape");
+    await tree.getByText("Pump").first().click();
+    await page.locator(".group-name").click();
+    await check(page, "device with its structures");
+    await tree.getByText("pump_state").first().click();
     await page.getByRole("searchbox").fill("pressure");
     await expect(tree.getByRole("button", { name: "pressure" })).toBeVisible();
     await check(page, "search");

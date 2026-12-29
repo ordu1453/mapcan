@@ -1,5 +1,6 @@
 // Keys of the pop-up menus and the tabs, for all of them in one place: a menu is an element with one of the classes
-// below next to its button, whose click opens and closes it.
+// below next to its button, whose click opens and closes it. A menu without a button (the one of the tree, opened with
+// the right button of the mouse) gets a "dismiss" event instead, and closes itself.
 
 const MENUS = ".dropdown, .structure-import-menu";
 const openMenu = () => document.querySelector<HTMLElement>(MENUS);
@@ -45,8 +46,13 @@ function onKey(e: KeyboardEvent): void {
     // The menu alone closes: the page or the dialog under it does not take this Esc
     e.preventDefault();
     e.stopPropagation();
+    const trigger = triggerOf(menu);
+    if (!trigger) {
+      menu.dispatchEvent(new CustomEvent("dismiss"));
+      return;
+    }
     const back = returnTarget(menu.firstElementChild);
-    triggerOf(menu)?.click();
+    trigger.click();
     back?.focus();
     return;
   }

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Tree "document → history; bus → device → frame → signal → flag" with search by name, ID and description.
-import { computed, nextTick, ref, watch } from "vue";
-import { pathKey, searchTree } from "../model";
+import { computed, nextTick, provide, ref, watch } from "vue";
+import { pathKey, searchTree, type TreeNode } from "../model";
 import { store, tree } from "../store";
 import TreeItem from "./TreeItem.vue";
+import TreeMenu from "./TreeMenu.vue";
 import { t } from "../i18n";
 
 const query = ref("");
@@ -20,6 +21,21 @@ function toggle(key: string) {
   if (s.has(key)) s.delete(key);
   else s.add(key);
   expanded.value = s;
+}
+
+// The menu of a node: at the pointer, or at the name when it is opened from the keyboard
+const menu = ref<{ node: TreeNode; x: number; y: number; back: HTMLElement | null } | null>(null);
+provide("tree-menu", computed(() => menu.value?.node.key ?? null));
+function openMenu(node: TreeNode, e: MouseEvent) {
+  menu.value = null;
+  // A frame sent for another device is edited where it is described
+  if (store.state?.readonly || !["bus", "device", "frame"].includes(node.kind) || node.sender !== undefined) return;
+  const back = (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".node-link");
+  void nextTick(() => { menu.value = { node, x: e.clientX, y: e.clientY, back }; });
+}
+function closeMenu() {
+  menu.value?.back?.focus({ preventScroll: true });
+  menu.value = null;
 }
 
 // Expand the ancestors of the selected node (going here from diagnostics, Diff etc.) and scroll to it.
@@ -51,7 +67,8 @@ watch(
       <span v-if="count !== null" class="muted" role="status">{{ count ? t("{n} found", { n: count }) : t("no matches") }}</span>
     </div>
     <ul class="tree">
-      <TreeItem v-for="n in roots" :key="n.key" :node="n" :depth="0" :expanded="expanded" :found="found" @toggle="toggle" />
+      <TreeItem v-for="n in roots" :key="n.key" :node="n" :depth="0" :expanded="expanded" :found="found" @toggle="toggle" @menu="openMenu" />
     </ul>
+    <TreeMenu v-if="menu" :key="menu.node.key" :node="menu.node" :x="menu.x" :y="menu.y" @close="closeMenu" />
   </aside>
 </template>

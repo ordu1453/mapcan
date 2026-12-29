@@ -103,7 +103,7 @@ function remove(i: number) {
     <table v-if="flags?.length">
       <thead><tr><th v-if="!readonly" class="pick"><input type="checkbox" :checked="allPicked" :aria-label="t('Tick all flags')"
                                                           @change="pickAll(($event.target as HTMLInputElement).checked)" /></th>
-        <th class="num">{{ t("Bit") }}</th><th class="num">{{ t("Length") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th></th></tr></thead>
+        <th class="num">{{ t("Bit") }}</th><th class="num">{{ t("Length") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><td /></tr></thead>
       <tbody>
         <tr v-for="(f, i) in flags" :key="i" :class="rowDiags(i)[0]?.level">
           <td v-if="!readonly" class="pick"><input type="checkbox" :checked="picked.has(i)" :aria-label="t('Tick flag {name}', { name: f.name })"

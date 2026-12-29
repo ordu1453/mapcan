@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import SepText from "./SepText.vue";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, inject, nextTick, ref, watch, type Ref } from "vue";
 import { canRename } from "../edit";
 import { getAt, isLink, pathKey, samePath, startsWith, txt, worst, type TreeNode, type TreeSearch } from "../model";
 import { openNode } from "../nav";
@@ -17,7 +17,9 @@ const props = defineProps<{
   expanded: Set<string>;
   found: TreeSearch | null;   // null: no search
 }>();
-const emit = defineEmits<{ toggle: [key: string] }>();
+const emit = defineEmits<{ toggle: [key: string]; menu: [node: TreeNode, e: MouseEvent] }>();
+/** The node whose menu is open: its row stays marked. */
+const menuKey = inject<Ref<string | null>>("tree-menu");
 
 const DIR_TITLE: Record<string, string> = { tx: N_("TX — sent by the device"), rx: N_("RX — received by the device (command)") };
 
@@ -98,6 +100,12 @@ function click(e: MouseEvent) {
   } else if (!props.expanded.has(props.node.key)) emit("toggle", props.node.key);
 }
 
+function contextMenu(e: MouseEvent) {
+  if ((e.target as HTMLElement).matches("input")) return;       // the name being typed has the menu of a text field
+  e.preventDefault();
+  emit("menu", props.node, e);
+}
+
 /** A signal found by the search opens at the top of its page. */
 async function openSignal(p: Path, e: Event) {
   await openNode(p, e);
@@ -109,9 +117,9 @@ async function openSignal(p: Path, e: Event) {
 <template>
   <li>
     <!-- A link to another device's frame has its own data-key: scrolling to the selected frame goes to the original -->
-    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file }"
+    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, 'menu-open': menuKey === node.key }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
-         :data-key="link ? node.key : pathKey(node.path)" @click="click" :title="hint">
+         :data-key="link ? node.key : pathKey(node.path)" @click="click" @contextmenu="contextMenu" :title="hint">
       <button type="button" class="twisty" :class="{ hidden: !node.children.length || !!found }" :aria-expanded="open"
               :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
         <svg class="chev" :class="{ open }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
@@ -146,7 +154,8 @@ async function openSignal(p: Path, e: Event) {
     </ul>
     <!-- Frames of a device: those it sends, then those it receives; the icon shows the direction -->
     <ul v-if="open && kids.length">
-      <TreeItem v-for="c in kids" :key="c.key" :node="c" :depth="depth + 1" :expanded="expanded" :found="found" @toggle="emit('toggle', $event)" />
+      <TreeItem v-for="c in kids" :key="c.key" :node="c" :depth="depth + 1" :expanded="expanded" :found="found" @toggle="emit('toggle', $event)"
+                @menu="(n, e) => emit('menu', n, e)" />
     </ul>
   </li>
 </template>
