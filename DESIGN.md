@@ -17,8 +17,9 @@ has more controls around the bit layout. There was no written rule to weigh one 
 1. **The bit layout comes first.** On the page of a frame nothing competes with it for attention or space.
 2. **Main actions have words.** The menus and Save are words. An icon alone is for actions that are repeated and widely
    known (undo, redo, close, delete), always with a tooltip and an accessible name.
-3. **One place for one thing.** A value is shown once on a page, and properties are always on the right. The menu bar
-   lists every action of the program; only the ones used all the time also have a button.
+3. **One place for one thing.** A value is shown once on a page. Properties come first: on top of the page, with the
+   layout or the lists under them. The menu bar lists every action of the program; only the ones used all the time also have a button. What is
+   done with a node as a whole (duplicate, delete) is in its menu in the tree.
 4. **Dense, not crowded.** Engineers compare many rows. Space is saved with small rows and plain tables, not by
    hiding data behind menus.
 5. **Decoration has to mean something.** Colour marks a signal, a direction or a severity. Pills, capsules, shadows
@@ -65,6 +66,7 @@ dark one Gray 100. `npm run lint` in `web/` rejects colours, text sizes, radii a
 | `--accent-fg` | text on the accent | white / Gray 100 | `#ffffff` | `#161616` |
 | `--accent-soft` | selected row | `highlight` | `#d0e2ff` | `#001d6c` |
 | `--error` | errors | Red 60 / Red 40 | `#da1e28` | `#ff8389` |
+| `--error-fill` | close button of the window under the pointer | Red 60 | `#da1e28` | `#da1e28` |
 | `--warning` | warnings, receives | Yellow 60 / Yellow 30 | `#8e6a00` | `#f1c21b` |
 | `--ok` | valid, transmits | Green 60 / Green 40 | `#198038` | `#42be65` |
 | `--info` | notes | `support-info` / Blue 40 | `#0043ce` | `#78a9ff` |
@@ -135,18 +137,23 @@ fewer elements.
 No standard is binding for the top of a window, but programs with documents have agreed on one since IBM's Common User
 Access (1987), and Windows, macOS and CAD programs still follow it: a menu bar in the order File, Edit, View, the
 program's own menus, Help; the name of the document in the title of the window; the tree of the project on the left, the work in the
-middle, the properties of the selection on the right, messages at the bottom. The editor follows it too.
+middle, messages at the bottom. The editor follows it too. The window has one bar at the top, as in VS Code or Office:
+the menus, the name of the file and the buttons of the window are in one row of 40 px.
 
 | Place | What is there |
 |---|---|
 | Left | the logo and the menus File, Edit, View, Git, Export, Help |
-| Right | "Not saved", "view only" or "offline", Editor / YAML, undo, redo, a newer version, Save, the profile |
+| Middle | the name of the file |
+| Right | "Not saved", "view only" or "offline", Editor / YAML, undo, redo, a newer version, Save, the profile; in the app on Windows also minimize, maximize and close |
 
 - Every action is in a menu, so nothing is lost when a narrow window hides the buttons on the right. There is no "More"
   menu.
 - With a menu open, the pointer and the Left and Right keys go to the next one.
 - "Not saved" keeps its place while the map is saved, so an edit moves nothing.
-- Git shows its state (branch, uncommitted changes, commits to push and pull) beside its name.
+- Git shows uncommitted changes and commits to push and pull beside its name. The branch is in its menu.
+- In the app on Windows the free part of the bar moves the window, and a double click maximizes it. The buttons of the
+  window are 46 px wide, with the close button red under the pointer, as Windows draws them. On other systems and in a
+  browser the window keeps its own title bar.
 
 ### Tree
 
@@ -155,20 +162,23 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 | Two-line rows | **Back**: one line, the name on the left and the ID on the right, all IDs in one column. A severity icon stands before the ID |
 | Bit rate and counts of devices, frames and signals in each row | **Simplify**: on the page of the node and in the tooltip |
 | Transmits / Receives as separate levels | **Remove**: the frames stand directly under the device, the sent ones first, then the received ones. The icon of a frame shows its direction by colour and arrow |
+| Duplicate and delete | In a menu on the right button of the mouse or the menu key, not as icons on the page |
 | Search that lists signals, keyboard access, severity icons, SVG arrows | **Keep** |
 
 ### Page of a frame
 
 | What | Decision |
 |---|---|
+| Heading | The name, the ID, the sender and the receivers in one font and one size, the names of the devices as links. No path above it and no buttons: the tree has both |
 | Bits as separate rounded blocks | **Back**: a table with visible lines between bits and bytes, also inside a signal |
-| Properties beside the layout, with a scrollbar of their own | **Simplify**: beside the layout, one scrollbar for the page, and both columns scroll together: nothing scrolls or sticks on its own beside something that moves. The form has its short fields three in a row, so it is about as high as the layout and the page rarely scrolls |
+| Properties beside the layout, with a scrollbar of their own | **Simplify**: on top of the layout, over the whole width, one scrollbar for the page. The form is low, so that the layout is in view with it: the name of a section is on the left of its fields, and the fields are in one row |
 | Strip under the layout with the values under the pointer | **Simplify**: a tip beside the pointer at rest. The place of a selected signal is beside its heading |
-| Layout and list of signals | Pointing at a signal in one marks it in the other |
-| Capsule with bus, sender and receivers | **Simplify**: sender and receivers as one line of text with links; the bus is in the path above, receivers are edited in the form |
+| Layout and list of signals | Two views of one card, **Grid** and **Objects** (**Signals** outside CANopen), underlined as tabs. The choice is remembered |
+| Selected signal | Keeps its colour while the others are dimmed; no outline |
+| Capsule with bus, sender and receivers | **Simplify**: sender and receivers as one line of text with links; receivers are edited in the form |
 | Frame name repeated in the heading of the layout | **Simplify**: only in the page heading |
 | Form that folds into sections | **Simplify**: sections are open; Multiplexing and Object dictionary are folded while they are empty |
-| Number of free bits, Grid and Ribbon | **Keep** |
+| Length and number of free bits in the heading of the layout, Ribbon | **Remove**: the length is in the form, and the grid shows the free bits |
 | Links up and down between the layout, the list and the form | **Remove**: the page scrolls as one. "Back to frame" stays in the heading of a scrolled layout |
 | Page of its own for a signal, layout kept in place | **Keep** |
 
@@ -180,13 +190,13 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 
 | What | Decision |
 |---|---|
-| Capsules beside the headings of the document, the history, a bus and a device | **Simplify**: removed, the page itself shows these values. A bus keeps its protocol and bit rate as text |
+| Capsules beside the headings of the document, the history, a bus and a device | **Simplify**: removed, the page itself shows these values. The heading of a bus or a device is its name alone |
 | Tabs of the document, a bus and a device | **Simplify**: words on a line with the open one underlined, as on the start screen |
-| Properties of the document, a bus and a device | On the right, as on a frame; under the tables when the page is narrower than 900 px |
-| "+ Structure" and "Remove structure" beside the tabs of a bus or a device | Tabs only go from page to page. Structures are added and removed in a **Structures** list on the overview, like devices and frames |
+| Properties of the document, a bus and a device | On top, over the whole width; the exchange or the lists are under them |
+| Structures of a bus or a device | One group of tabs at the right edge, like a tab group of a browser: a click on **Structures** opens it. It is mirrored: it opens to the left, the cross of a tab is on its left, and **+** is before the first tab |
 | Columns of ticks in the object dictionary and in structures | Headed with words ("In map", "Locked"), not icons |
-| Editor / YAML, Grid / Ribbon, Enumeration / Bit mask | Underlined, as tabs |
-| Menu "…" beside the tabs | **Keep**, only where it has an action |
+| Editor / YAML, Grid / Objects, Enumeration / Bit mask | Underlined, as tabs |
+| Page of what the tree does not show (a signal, a flag, a dictionary object) | **Keep** its icons for copying the path, duplicating and deleting |
 
 ### Menus and dialogs
 
@@ -197,7 +207,7 @@ middle, the properties of the selection on the right, messages at the bottom. Th
 
 ## Open decisions
 
-None. The form of a frame stays beside the layout, and Ribbon stays. Both can be checked by a test: three to five
+None. The form of a frame is on top of the layout. This can be checked by a test: three to five
 engineers do the same tasks in 0.26.1 and in the new version (add a signal, move it, change a receiver, find a frame by
 its ID, export a DBC). Note the time, the wrong clicks and the questions.
 
@@ -213,7 +223,9 @@ Each step is a pull request of its own with screenshots before and after, in bot
 4. **Tree** (done)**.**
 5. **Page of a frame** (done)**.**
 6. **The other pages, menus and dialogs** (done)**.**
-7. **One look for every control, a standard menu bar, properties on the right and one scrollbar** (done)**.**
+7. **One look for every control, a standard menu bar and one scrollbar** (done)**.**
+8. **One bar with the buttons of the window, structures as a group of tabs, a menu in the tree, properties first**
+   (done)**.**
 
 ## Checklist for a change to the interface
 

@@ -105,7 +105,7 @@ function remove(r: Row) {
       </span>
     </header>
     <table v-if="rows.length">
-      <thead><tr><th class="num">{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
+      <thead><tr><th class="num">{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><td v-if="!readonly" /></tr></thead>
       <tbody>
         <tr v-for="r in rows" :key="r.key" :class="rowDiags(r)[0]?.level">
           <td class="num"><input class="mono" :value="fmt(r.num)" :readonly="readonly" @change="setValue(r, $event)" /></td>

@@ -20,7 +20,7 @@ const mapcan = process.env.MAPCAN ?? venv("mapcan");
 const python = process.env.PYTHON ?? venv("python");
 const PORT = 8798;
 // A small window at twice the pixel density: the README shows the pictures about 900 pixels wide, and the text
-// of the editor stays readable there. From 1280 the form stands beside the layout
+// of the editor stays readable there
 const SIZE = { width: 1280, height: 760 };
 const SCALE = 2;
 const themes = process.argv.slice(2).filter((t) => t === "light" || t === "dark");

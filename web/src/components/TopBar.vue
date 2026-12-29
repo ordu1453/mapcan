@@ -6,9 +6,10 @@ import { docLanguages, N_, t } from "../i18n";
 import { duplicateNode, removeSelected } from "../edit";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import { shortDir } from "../paths";
-import { setTitle } from "../native";
+import { appWindow, setTitle } from "../native";
 import BrandMark from "./BrandMark.vue";
 import Icon from "./Icon.vue";
+import WindowControls from "./WindowControls.vue";
 
 const emit = defineEmits<{ preview: [fmt: "html" | "pdf" | "md"]; diff: [] }>();
 
@@ -186,16 +187,19 @@ function closeMenu(e: MouseEvent) {
 }
 onMounted(() => {
   window.addEventListener("click", closeMenu);
+  window.addEventListener("contextmenu", closeMenu);
   window.addEventListener("focus", onFocus);
 });
 onBeforeUnmount(() => {
   window.removeEventListener("click", closeMenu);
+  window.removeEventListener("contextmenu", closeMenu);
   window.removeEventListener("focus", onFocus);
 });
 </script>
 
 <template>
-  <header class="topbar">
+  <!-- In the app window on Windows this is its title bar: the place to drag it with and, at the end, its buttons -->
+  <header class="topbar" :class="{ 'with-map': hasMap }">
     <span class="brand" :title="`mapcan ${store.meta?.version ?? ''}`"><BrandMark /></span>
 
     <!-- The menu bar, in the usual order: File, Edit, View, what is the program's own, Help. Every action is here; the
@@ -261,7 +265,6 @@ onBeforeUnmount(() => {
                   : git?.reason === 'no-repo' ? t('The map folder is not in a git repository') : ''"
                 @mouseenter="slide('git')" @click.stop="toggle('git')">
           Git
-          <span v-if="git?.available && git.branch" class="mono git-name">{{ git.branch }}</span>
           <Icon v-if="gitPending" name="pencil" class="tiny pending" />
           <span v-if="git?.ahead" class="cnt"><Icon name="up" class="tiny" />{{ git.ahead }}</span>
           <span v-if="git?.behind" class="cnt"><Icon name="down" class="tiny" />{{ git.behind }}</span>
@@ -355,9 +358,10 @@ onBeforeUnmount(() => {
       </div>
     </nav>
 
-    <!-- The state of the open file; its name is in the title of the window. "Not saved" keeps its place, so nothing moves with an edit -->
+    <!-- The open file and its state, in the middle as in any title bar. "Not saved" keeps its place, so nothing moves with an edit -->
     <div class="docfile">
       <template v-if="hasMap">
+        <span class="nm" :title="store.state?.file">{{ store.state?.file }}</span>
         <span v-if="store.state?.readonly" class="state"><Icon name="eye" class="tiny" /> {{ t("view only") }}</span>
         <span v-else class="state unsaved" :class="{ off: !store.state?.dirty }" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
         <span v-if="!store.online" class="state unsaved" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>
@@ -474,5 +478,6 @@ onBeforeUnmount(() => {
             :title="store.meta?.user.name ? t('Profile: {name}', { name: store.meta.user.name + (store.meta.user.github ? ' (@' + store.meta.user.github + ')' : '') }) : t('Fill in your author profile')"
             :aria-label="t('Profile')" @click="store.dialog = 'profile'"><span class="avatar">{{ initials }}</span></button>
     </div>
+    <WindowControls v-if="appWindow.custom" />
   </header>
 </template>

@@ -87,6 +87,8 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize({ width: 1920, height: 1000 });
         await shot(page, theme, "frame-wide");
         await page.setViewportSize({ width: 1280, height: 1000 });
+        await page.locator(".view-switch").getByRole("button", { name: "Objects" }).click();
+        await shot(page, theme, "frame-objects");
         await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).first().click();
         await expect(heading(page)).toContainText("pressure");
         await shot(page, theme, "signal");
@@ -138,6 +140,7 @@ for (const theme of ["light", "dark"] as const) {
       test("the object dictionary, a table of states and a small dialog", async ({ page, editor }) => {
         await openEditor(page, editor);
         await open(page, "Drive bus");
+        await page.locator(".group-name").click();
         await page.getByRole("tab", { name: "Objects", exact: true }).click();
         await expect(page.locator(".node-editor table").first()).toBeVisible();
         await shot(page, theme, "objects");

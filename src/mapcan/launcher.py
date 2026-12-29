@@ -24,6 +24,7 @@ from pathlib import Path
 
 from . import __version__, updates
 from .i18n import _
+from .titlebar import TitleBar
 from .userconfig import config_dir
 
 DEFAULT_PORT = 8765
@@ -177,12 +178,14 @@ def _webview():
 
 
 class DialogApi:
-    """Methods for the window's JS (window.pywebview.api): the system open and save file dialogs, the title."""
+    """Methods for the window's JS (window.pywebview.api): the system open and save file dialogs, the title
+    and, where the page has the title bar of the window, its buttons."""
 
     FILE_TYPES = {"yaml": ("YAML (*.yaml;*.yml)", "All files (*.*)"), "dbc": ("DBC (*.dbc)", "All files (*.*)")}
 
-    def __init__(self, get_window):
+    def __init__(self, get_window, title_bar: TitleBar | None = None):
         self._get_window = get_window   # with "_": pywebview does not expose the attribute to JS
+        self._title_bar = title_bar or TitleBar()
 
     def pick_file(self, mode: str, directory: str = "", filename: str = "", types: str = "yaml") -> str | None:
         """``mode``: "open" or "save"; ``types``: a key of FILE_TYPES. Returns the chosen path or None (cancelled)."""
@@ -203,6 +206,14 @@ class DialogApi:
         win = self._get_window()
         if win is not None:
             win.set_title(title)
+
+    def window_state(self) -> dict[str, bool]:
+        """``custom``: the page draws the title bar; ``maximized``: its middle button restores the window."""
+        return {"custom": self._title_bar.active, "maximized": self._title_bar.maximized}
+
+    def window_command(self, name: str) -> None:
+        """minimize, maximize, restore, close (asks about unsaved changes, as before), resize-top."""
+        self._title_bar.command(name)
 
 
 def _redirect_output() -> None:
@@ -233,6 +244,7 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
     url = browser_url(host, port)
     webview = _webview() if window else None
     win = None
+    title_bar = TitleBar()
     minimized = False
     quitting = False       # the editor is closing itself to update: no questions
 
@@ -247,8 +259,11 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
             if minimized:
                 win.restore()
             win.show()
-            win.on_top = True       # bring it above the other windows, then back to normal
-            win.on_top = False
+            if title_bar.active:
+                title_bar.bring_to_front()
+            else:
+                win.on_top = True       # bring it above the other windows, then back to normal
+                win.on_top = False
         else:
             webbrowser.open(url)
 
@@ -297,13 +312,15 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
             webview.settings["ALLOW_DOWNLOADS"] = True
             win = webview.create_window("mapcan", url, width=1440, height=900, min_size=(960, 600),
                                         maximized=True, text_select=True, zoomable=True,
-                                        js_api=DialogApi(lambda: win))
+                                        js_api=DialogApi(lambda: win, title_bar))
+
             def set_minimized(value: bool):
                 def handler() -> None:
                     nonlocal minimized
                     minimized = value
                 return handler
 
+            win.events.before_show += lambda: title_bar.install(win)
             win.events.closing += on_closing
             win.events.minimized += set_minimized(True)
             win.events.restored += set_minimized(False)

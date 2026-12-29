@@ -7,8 +7,8 @@ authors:
     family-names: Ordu
 repository-code: "https://github.com/ordu1453/mapcan"
 license: Apache-2.0
-version: 0.28.0
-date-released: 2026-12-28
+version: 0.28.1
+date-released: 2026-12-29
 keywords:
   - CAN
   - CAN FD
